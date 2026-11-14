@@ -212,7 +212,7 @@ const UI = {
     btns.push(q, hb, jb); busy(true);
     code.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !jb.disabled) jb.click(); });
     Net.detect().then((k) => {
-      status.textContent = k === 'peer' ? 'Direct player-to-player connection. Share your code with a friend anywhere.' : k === 'room' ? 'Connected through this shared page. Friends need this page open with edit or contributor access.' : 'Online play is not available in this view. Open the standalone game page in a browser to play online.';
+      status.textContent = k === 'peer' ? 'Direct player-to-player connection. Share your code with a friend anywhere.' : k === 'room' ? 'Connected through this shared page. People you share it with can join while signed in to Claude.' : 'Online play is not available in this view. Open the standalone game page in a browser to play online.';
       if (k) busy(false);
     });
     return h('div', { class: 'panel tall' }, h('div', { class: 'kicker', text: 'Online' }), h('h2', { text: 'Run it with someone' }), status,

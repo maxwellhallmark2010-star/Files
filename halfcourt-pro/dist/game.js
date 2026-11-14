@@ -786,7 +786,7 @@ class Baller {
     for (const side of ['R', 'L']) {
       const sg = side === 'R' ? -1 : 1, shoot = (side === 'R');
       const sh = grp('sh' + side, spine, sg * D.sw, D.shY, 0);
-      sph(skin, 0.056 * s * lt, 0.058 * s * lt, 0.056 * s * lt, -sg * 0.014 * s, -0.012 * s, 0, sh);
+      sph(skin, 0.051 * s * lt, 0.054 * s * lt, 0.052 * s * lt, -sg * 0.02 * s, -0.018 * s, 0, sh);
       sh.add(latheLimb(D.ua, [[0, 0.052 * s * lt], [0.3, 0.056 * s * lt], [0.75, 0.046 * s * lt], [1, 0.04 * s * lt]], skin));
       const el = grp('el' + side, sh, 0, -D.ua, 0);
       el.add(latheLimb(D.fa, [[0, 0.041 * s * lt], [0.28, 0.046 * s * lt], [0.75, 0.035 * s * lt], [1, 0.029 * s * lt]], skin));
@@ -837,12 +837,12 @@ class Baller {
     const white = lam('#f3efe8'), iris = lam(EYE_COLORS[ap.eyeColor]), pupil = lam('#0a0808'), lash = lam('#161010'), brow = lam(browC);
     for (const sg of [-1, 1]) {
       const ex = sg * ed.gap * hs, ey = 0.014 * hs, ez = zAt(ex, ey) - 0.004 * hs;
-      const w = sph(white, 0.0148 * hs * ed.sx, 0.0118 * hs * ed.sy, 0.0062 * hs, ex, ey, ez, head); w.rotation.z = sg * ed.tilt; w.castShadow = false;
-      sph(iris, 0.0072 * hs, Math.min(0.0072, 0.0112 * ed.sy) * hs, 0.003 * hs, ex, ey, ez + 0.0046 * hs, head).castShadow = false;
-      sph(pupil, 0.0034 * hs, Math.min(0.0034, 0.009 * ed.sy) * hs, 0.002 * hs, ex, ey, ez + 0.0066 * hs, head).castShadow = false;
+      const w = sph(white, 0.0148 * hs * ed.sx, 0.0118 * hs * ed.sy, 0.0046 * hs, ex, ey, ez, head); w.rotation.z = sg * ed.tilt; w.castShadow = false;
+      sph(iris, 0.0072 * hs, Math.min(0.0072, 0.0112 * ed.sy) * hs, 0.0024 * hs, ex, ey, ez + 0.003 * hs, head).castShadow = false;
+      sph(pupil, 0.0034 * hs, Math.min(0.0034, 0.009 * ed.sy) * hs, 0.0016 * hs, ex, ey, ez + 0.0044 * hs, head).castShadow = false;
       const l = new THREE.Mesh(new THREE.BoxGeometry(0.031 * hs * ed.sx, 0.0022 * hs, 0.005 * hs), lash); l.position.set(ex, ey + 0.0122 * hs * ed.sy, ez + 0.001 * hs); l.rotation.z = sg * ed.tilt; head.add(l);
       if (ed.lid) { const lid = new THREE.Mesh(new THREE.BoxGeometry(0.034 * hs * ed.sx, 0.008 * hs, 0.008 * hs), skin); lid.position.set(ex, ey + 0.0098 * hs, ez + 0.003 * hs); lid.rotation.z = sg * -0.08; head.add(lid); }
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.033 * hs, 0.0046 * hs, 0.007 * hs), brow); b.position.set(ex * 1.04, ey + 0.031 * hs, zAt(ex, ey + 0.031 * hs) - 0.0015 * hs); b.rotation.z = sg * -0.2; b.rotation.y = sg * 0.3; head.add(b);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.033 * hs, 0.0046 * hs, 0.007 * hs), brow); b.position.set(ex * 1.04, ey + 0.031 * hs, zAt(ex, ey + 0.031 * hs) - 0.0015 * hs); b.rotation.z = sg * -0.05; b.rotation.y = sg * 0.3; head.add(b);
     }
     // nose
     const nd = [{ bw: 0.011, tip: 0.0115, ala: 0.008, ax: 0.012, out: 0.022, up: 0, hump: 0 }, { bw: 0.015, tip: 0.014, ala: 0.0118, ax: 0.0168, out: 0.019, up: 0, hump: 0 }, { bw: 0.009, tip: 0.0088, ala: 0.0064, ax: 0.0098, out: 0.029, up: -0.002, hump: 0 }, { bw: 0.0105, tip: 0.0122, ala: 0.008, ax: 0.011, out: 0.016, up: 0.007, hump: 0 }, { bw: 0.012, tip: 0.011, ala: 0.008, ax: 0.012, out: 0.026, up: -0.003, hump: 0.0085 }][ap.nose];
@@ -853,22 +853,22 @@ class Baller {
     if (nd.hump) sph(skin, nd.hump * hs, nd.hump * hs, nd.hump * hs, 0, ny + 0.02 * hs, nz + nd.out * 0.42 * hs, head);
     // mouth
     const lipC = mixHex(SKINS[ap.skin], '#7c2f2f', 0.45), my = -0.062 * hs;
-    sph(lam(lipC), 0.024 * hs, 0.0056 * hs, 0.008 * hs, 0, my, zAt(0, my) - 0.002 * hs, head).castShadow = false;
+    sph(lam(lipC), 0.024 * hs, 0.0056 * hs, 0.008 * hs, 0, my, zAt(0, my) - 0.002 * hs + (ap.facial === 5 ? 0.006 * hs : 0), head).castShadow = false;
     // facial hair
     const fh = ap.facial, beard = lam(browC), cap = (th0, thL, ph0, phL, k, mat) => { const m = new THREE.Mesh(GEO.taper(new THREE.SphereGeometry(1, 18, 10, ph0, phL, th0, thL)), mat); m.scale.set(rx * k, ry * k, rz * k); head.add(m); return m; };
     const stache = () => { const m = sph(beard, 0.026 * hs, 0.006 * hs, 0.009 * hs, 0, -0.049 * hs, zAt(0, -0.049 * hs) + 0.001 * hs, head); m.castShadow = false; };
-    if (fh === 1) cap(Math.PI * 0.6, Math.PI * 0.4, -0.25, Math.PI + 0.5, 1.012, new THREE.MeshLambertMaterial({ color: browC, transparent: true, opacity: 0.32, depthWrite: false })).position.z = 0.004 * hs;
+    if (fh === 1) for (const [th, op] of [[0.66, 0.13], [0.73, 0.15]]) cap(Math.PI * th, Math.PI * (1 - th), -0.2, Math.PI + 0.4, 1.01, new THREE.MeshLambertMaterial({ color: browC, transparent: true, opacity: op, depthWrite: false })).position.z = 0.003 * hs;
     if (fh === 2 || fh === 3 || fh === 5) stache();
     if (fh === 3) { sph(beard, 0.026 * hs, 0.026 * hs, 0.018 * hs, 0, -0.094 * hs, zAt(0, -0.094 * hs) - 0.012 * hs, head); for (const sg of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.006 * hs, 0.036 * hs, 0.008 * hs), beard); c.position.set(sg * 0.026 * hs, -0.07 * hs, zAt(sg * 0.026 * hs, -0.07 * hs) - 0.002 * hs); head.add(c); } }
-    if (fh === 4) { const t = new THREE.Mesh(new THREE.TorusGeometry(1, 0.085, 6, 22, Math.PI), beard); t.scale.set(rx * 0.99, 0.1 * hs, 0.1 * hs); t.position.set(0, -0.012 * hs, 0); t.rotation.x = 2.5; head.add(t); }
-    if (fh === 5) { const b = cap(Math.PI * 0.6, Math.PI * 0.4, -0.2, Math.PI + 0.4, 1.035, beard); b.position.z = 0.006 * hs; sph(beard, 0.04 * hs, 0.03 * hs, 0.03 * hs, 0, -0.1 * hs, 0.05 * hs, head); }
+    if (fh === 4) { const t = new THREE.Mesh(new THREE.TorusGeometry(1, 0.055, 6, 22, Math.PI), beard); t.scale.set(rx * 0.99, 0.1 * hs, 0.1 * hs); t.position.set(0, -0.012 * hs, 0); t.rotation.x = 2.5; head.add(t); }
+    if (fh === 5) { const b = cap(Math.PI * 0.645, Math.PI * 0.355, -0.2, Math.PI + 0.4, 1.03, beard); b.position.z = 0.004 * hs; sph(beard, 0.04 * hs, 0.03 * hs, 0.03 * hs, 0, -0.1 * hs, 0.05 * hs, head); }
     if (fh === 6) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.012 * hs, 0.014 * hs, 0.006 * hs), beard); m.position.set(0, -0.076 * hs, zAt(0, -0.076 * hs) - 0.001 * hs); head.add(m); }
     // hair
     const hs2 = ap.hair, top = (th, k, tilt, mat) => { const m = cap(0, th, 0, TAU, k, mat || hairM); m.rotation.x = -(tilt == null ? 0.32 : tilt); m.position.set(0, 0.004 * hs, -0.006 * hs); m.castShadow = true; return m; };
     const fadeM = new THREE.MeshStandardMaterial({ color: mixHex(hairC, SKINS[ap.skin], 0.45), roughness: 0.9 });
     if (hs2 === 1) top(Math.PI * 0.5, 1.018);
     if (hs2 === 2) { top(Math.PI * 0.52, 1.012, 0.32, fadeM); top(Math.PI * 0.36, 1.05, 0.2); }
-    if (hs2 === 3) { top(Math.PI * 0.5, 1.03); sph(hairM, 0.132 * hs, 0.125 * hs, 0.135 * hs, 0, 0.055 * hs, -0.02 * hs, head); for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; sph(hairM, 0.055 * hs, 0.055 * hs, 0.055 * hs, Math.cos(a) * 0.095 * hs, 0.075 * hs + Math.sin(i * 2.4) * 0.03 * hs, -0.02 * hs + Math.sin(a) * 0.1 * hs, head); } }
+    if (hs2 === 3) { top(Math.PI * 0.5, 1.03); sph(hairM, 0.128 * hs, 0.108 * hs, 0.122 * hs, 0, 0.078 * hs, -0.03 * hs, head); for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; sph(hairM, 0.05 * hs, 0.05 * hs, 0.05 * hs, Math.cos(a) * 0.09 * hs, 0.112 * hs + Math.sin(i * 2.4) * 0.018 * hs, -0.034 * hs + Math.sin(a) * 0.082 * hs, head); } }
     if (hs2 === 4) { top(Math.PI * 0.52, 1.012, 0.32, fadeM); for (let i = 0; i < 17; i++) { const a = i * 2.4, r = Math.sqrt(i / 17) * 0.072 * hs; sph(hairM, 0.03 * hs, 0.03 * hs, 0.03 * hs, Math.cos(a) * r, 0.108 * hs - (r * r) / (0.19 * hs) + 0.012 * hs, Math.sin(a) * r * 1.1 - 0.004 * hs, head); } }
     if (hs2 === 5) { top(Math.PI * 0.52, 1.012, 0.32, fadeM); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.083 * hs, 0.078 * hs, 0.075 * hs, 14), hairM); b.scale.z = 1.12; b.position.set(0, 0.125 * hs, -0.004 * hs); b.castShadow = true; head.add(b); }
     if (hs2 === 6) { top(Math.PI * 0.5, 1.012, 0.32, fadeM); for (let i = 0; i < 8; i++) { const a = -0.55 + i * 0.36; sph(hairM, 0.022 * hs, 0.036 * hs, 0.034 * hs, 0, Math.cos(a) * 0.125 * hs, Math.sin(-a) * 0.112 * hs + 0.0 * hs, head); } }
@@ -1584,7 +1584,7 @@ const Game = {
   startPractice() {
     this.clearWorld(); this.mode = 'practice'; this.sub = ''; this.resetStats(); const me = this.spawnMe('me'); me.place(0, 7.6, Math.PI);
     this.giveBall(me, this.newBall()); Court.showRack(true); Input.enabled = true; this.camAng = 0; this.snapCam();
-    this.say('My Baller Gym', 2.2);
+    this.say(Store.data.court.env === 'indoor' ? 'My Baller Gym' : 'Halfcourt Park', 2.2);
   },
   startCpu() {
     this.clearWorld(); this.mode = 'cpu'; this.sub = '1v1'; this.resetStats(); const me = this.spawnMe('me'), S = Store.data;
@@ -2026,7 +2026,7 @@ const Game = {
   previewShot() { if (this.mode === 'menu' && !this.preview) this.preview = { phase: 'turn', t: 0 }; },
   setMenuView(v) {
     const mc = this.menuCam, H = this.me ? this.me.rig.dims.H : 1.95, portrait = App.h > App.w * 1.1; mc.top = 0;
-    if (v === 'face') { mc.dist = 1.15; mc.h = H * 0.95; mc.ty = H * 0.925; mc.ang = 0.25; mc.auto = 0; }
+    if (v === 'face') { mc.dist = 1.15; mc.h = H * 0.945; mc.ty = H * 0.925; mc.ang = 0.14; mc.auto = 0; }
     else if (v === 'body') { mc.dist = 4.3; mc.h = 1.5; mc.ty = H * 0.52; mc.ang = 0.3; mc.auto = 0; }
     else if (v === 'jersey') { mc.dist = 2.5; mc.h = H * 0.78; mc.ty = H * 0.7; mc.ang = 0.2; mc.auto = 0; }
     else if (v === 'gear') { mc.dist = 3.4; mc.h = 1.0; mc.ty = H * 0.42; mc.ang = 0.5; mc.auto = 0; }
@@ -2488,7 +2488,7 @@ const UI = {
     btns.push(q, hb, jb); busy(true);
     code.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !jb.disabled) jb.click(); });
     Net.detect().then((k) => {
-      status.textContent = k === 'peer' ? 'Direct player-to-player connection. Share your code with a friend anywhere.' : k === 'room' ? 'Connected through this shared page. Friends need this page open with edit or contributor access.' : 'Online play is not available in this view. Open the standalone game page in a browser to play online.';
+      status.textContent = k === 'peer' ? 'Direct player-to-player connection. Share your code with a friend anywhere.' : k === 'room' ? 'Connected through this shared page. People you share it with can join while signed in to Claude.' : 'Online play is not available in this view. Open the standalone game page in a browser to play online.';
       if (k) busy(false);
     });
     return h('div', { class: 'panel tall' }, h('div', { class: 'kicker', text: 'Online' }), h('h2', { text: 'Run it with someone' }), status,

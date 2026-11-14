@@ -86,7 +86,7 @@ const Game = {
   startPractice() {
     this.clearWorld(); this.mode = 'practice'; this.sub = ''; this.resetStats(); const me = this.spawnMe('me'); me.place(0, 7.6, Math.PI);
     this.giveBall(me, this.newBall()); Court.showRack(true); Input.enabled = true; this.camAng = 0; this.snapCam();
-    this.say('My Baller Gym', 2.2);
+    this.say(Store.data.court.env === 'indoor' ? 'My Baller Gym' : 'Halfcourt Park', 2.2);
   },
   startCpu() {
     this.clearWorld(); this.mode = 'cpu'; this.sub = '1v1'; this.resetStats(); const me = this.spawnMe('me'), S = Store.data;
@@ -528,7 +528,7 @@ const Game = {
   previewShot() { if (this.mode === 'menu' && !this.preview) this.preview = { phase: 'turn', t: 0 }; },
   setMenuView(v) {
     const mc = this.menuCam, H = this.me ? this.me.rig.dims.H : 1.95, portrait = App.h > App.w * 1.1; mc.top = 0;
-    if (v === 'face') { mc.dist = 1.15; mc.h = H * 0.95; mc.ty = H * 0.925; mc.ang = 0.25; mc.auto = 0; }
+    if (v === 'face') { mc.dist = 1.15; mc.h = H * 0.945; mc.ty = H * 0.925; mc.ang = 0.14; mc.auto = 0; }
     else if (v === 'body') { mc.dist = 4.3; mc.h = 1.5; mc.ty = H * 0.52; mc.ang = 0.3; mc.auto = 0; }
     else if (v === 'jersey') { mc.dist = 2.5; mc.h = H * 0.78; mc.ty = H * 0.7; mc.ang = 0.2; mc.auto = 0; }
     else if (v === 'gear') { mc.dist = 3.4; mc.h = 1.0; mc.ty = H * 0.42; mc.ang = 0.5; mc.auto = 0; }
