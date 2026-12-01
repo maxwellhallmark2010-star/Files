@@ -15,6 +15,7 @@
     -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   #stage{position:fixed;inset:0;overflow:hidden}
   #c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  #boats{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
   #glass{position:absolute;inset:0;pointer-events:none;
     box-shadow:inset 0 0 0 1px rgba(160,230,255,.10), inset 0 0 140px rgba(0,10,20,.6), inset 0 0 40px rgba(0,0,0,.35)}
   #glass:before{content:"";position:absolute;inset:0;pointer-events:none;
@@ -70,6 +71,7 @@
 <body>
 <div id="stage">
   <canvas id="c"></canvas>
+  <canvas id="boats"></canvas>
   <div id="glass"></div>
   <div id="hud">
     <div class="bar">
@@ -82,7 +84,7 @@
         <button class="tool ghost" data-act="clear">Clear</button>
       </div>
     </div>
-    <div id="hint"><b>Drag</b> to pour water · <b>1/2/3</b> switch tools · <b>Space</b> splash · <b>C</b> clear</div>
+    <div id="hint"><b>Drag</b> to pour · <b>click a boat</b> to grab · <b>← →</b> drive · <b>Space</b> splash · <b>C</b> clear</div>
     <div id="stats"></div>
   </div>
   <div id="intro">
@@ -94,6 +96,7 @@
         <b>STIR</b><span>push the water around with your cursor</span>
         <b>ERASE</b><span>scoop water away</span>
         <b>WAVE</b><span>give the whole pool a slosh</span>
+        <b>BOATS</b><span>click a boat to grab it, or use ← → to drive it</span>
       </div>
       <button id="go">Start pouring</button>
     </div>
@@ -129,6 +132,8 @@ const introEl = document.getElementById('intro');
 const goBtn = document.getElementById('go');
 const modeBtns = Array.prototype.slice.call(document.querySelectorAll('.tool[data-mode]'));
 const actBtns = Array.prototype.slice.call(document.querySelectorAll('.tool[data-act]'));
+const boatCanvas = document.getElementById('boats');
+const boatCtx = boatCanvas.getContext('2d');
 
 /* ------------------------------------------------------- simulation tuning */
 const R = 4.2;              // particle radius (px)
@@ -157,6 +162,10 @@ let pointerDown = false;
 let started = false;
 let mx = 0, my = 0, pmx = 0, pmy = 0, mvx = 0, mvy = 0;
 let pourBudget = 0;
+const boats = [];           // drivable toy boats: {x, y, vx, vy, angle, surf, slope, w, h, color}
+let selectedBoat = null;
+let grabBoat = null;
+const keys = { left: false, right: false };
 
 /* -------------------------------------------------------------- particles */
 function addParticle(x, y, vx, vy) {
@@ -350,6 +359,156 @@ function wave() {
     const p = ps[i];
     p.vy -= rand(260, 620);
     p.vx += (p.x - VW * 0.5) * 0.5 + rand(-70, 70);
+  }
+}
+
+/* ----------------------------------------------------------------- boats */
+function makeBoat(x, y, color) {
+  return { x: x, y: y, vx: 0, vy: 0, angle: 0, surf: null, slope: 0, w: 17, h: 9, color: color };
+}
+
+function spawnBoats() {
+  boats.length = 0;
+  const y = VH - 150;
+  boats.push(makeBoat(VW * 0.34, y, '#ff6b5e'));
+  boats.push(makeBoat(VW * 0.66, y, '#ffd166'));
+  selectedBoat = boats[0];
+}
+
+function sampleWater(b) {
+  let topY = Infinity, topL = Infinity, topR = Infinity, n = 0, svx = 0, svy = 0;
+  const x0 = b.x - b.w * 1.3, x1 = b.x + b.w * 1.3;
+  const yLimit = b.y - b.h * 3;
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i];
+    if (p.x < x0 || p.x > x1 || p.y < yLimit) continue;
+    if (p.y < topY) topY = p.y;
+    if (p.x < b.x) { if (p.y < topL) topL = p.y; }
+    else { if (p.y < topR) topR = p.y; }
+    svx += p.vx; svy += p.vy; n++;
+  }
+  if (!n) return null;
+  return { surface: topY, leftTop: topL, rightTop: topR, vx: svx / n, vy: svy / n };
+}
+
+function pushWater(b) {
+  const x0 = b.x - b.w * 1.4, x1 = b.x + b.w * 1.4;
+  const yTop = b.y + b.h * 0.2, yBot = b.y + b.h * 3.2;
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i];
+    if (p.x < x0 || p.x > x1 || p.y < yTop || p.y > yBot) continue;
+    const w = 1 - Math.abs(p.x - b.x) / (b.w * 1.4);
+    p.vx += b.vx * 0.05 * w;
+    p.vy += Math.max(0, b.vy) * 0.05 * w;
+  }
+}
+
+function hop() {
+  if (selectedBoat && selectedBoat.surf != null) selectedBoat.vy -= 320;
+}
+
+function updateBoat(b, dt) {
+  if (b === grabBoat) {
+    b.vx = clamp((mx - b.x) / Math.max(dt, 1e-3), -2600, 2600);
+    b.vy = clamp((my - b.y) / Math.max(dt, 1e-3), -2600, 2600);
+    b.x = clamp(mx, b.w, VW - b.w);
+    b.y = clamp(my, b.h, VH - b.h);
+    b.angle += (0 - b.angle) * Math.min(1, dt * 10);
+    return;
+  }
+
+  const w = sampleWater(b);
+  if (w) {
+    b.surf = (b.surf == null) ? w.surface : b.surf + (w.surface - b.surf) * Math.min(1, dt * 10);
+    const targetY = b.surf - b.h * 0.55;
+    b.vy += (targetY - b.y) * 110 * dt;
+    b.vy -= b.vy * 10 * dt;
+    b.vx += (w.vx - b.vx) * Math.min(1, dt * 2.2);
+    b.slope = (isFinite(w.leftTop) && isFinite(w.rightTop)) ? Math.atan2(w.rightTop - w.leftTop, b.w * 2) : 0;
+  } else {
+    b.vy += GRAV * dt * 0.7;
+    b.surf = null;
+    b.slope = 0;
+  }
+
+  if (b === selectedBoat) {
+    let dir = 0;
+    if (keys.right) dir += 1;
+    if (keys.left) dir -= 1;
+    if (dir) b.vx += dir * 950 * dt;
+  }
+
+  b.vx *= (1 - Math.min(1, dt * 0.4));
+
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+
+  if (b.x < b.w) { b.x = b.w; b.vx = Math.abs(b.vx) * 0.35; }
+  else if (b.x > VW - b.w) { b.x = VW - b.w; b.vx = -Math.abs(b.vx) * 0.35; }
+  if (b.y < b.h) { b.y = b.h; b.vy = Math.abs(b.vy) * 0.3; }
+  else if (b.y > VH - b.h) { b.y = VH - b.h; b.vy = -Math.abs(b.vy) * 0.3; }
+
+  const lean = clamp(-b.vx * 0.0007, -0.35, 0.35);
+  const targetAngle = (b.slope || 0) + lean;
+  b.angle += (targetAngle - b.angle) * Math.min(1, dt * 6);
+
+  pushWater(b);
+}
+
+function drawBoats() {
+  const ctx = boatCtx;
+  ctx.clearRect(0, 0, VW, VH);
+  for (let i = 0; i < boats.length; i++) {
+    const b = boats[i];
+    const w = b.w, h = b.h;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+    ctx.beginPath();
+    ctx.moveTo(-w, -h * 0.15);
+    ctx.lineTo(w, -h * 0.15);
+    ctx.lineTo(w * 0.62, h);
+    ctx.lineTo(-w * 0.62, h);
+    ctx.closePath();
+    ctx.fillStyle = b.color;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.9, h * 0.2);
+    ctx.lineTo(w * 0.9, h * 0.2);
+    ctx.lineTo(w * 0.74, h * 0.5);
+    ctx.lineTo(-w * 0.74, h * 0.5);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -h * 0.15);
+    ctx.lineTo(0, -h * 2.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -h * 2.5);
+    ctx.lineTo(w * 0.95, -h * 1.55);
+    ctx.lineTo(0, -h * 0.95);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fill();
+    ctx.restore();
+
+    if (b === selectedBoat) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.beginPath();
+      ctx.arc(0, -h * 0.4, w * 1.55, 0, TAU);
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = 'rgba(120,235,255,0.9)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 }
 
@@ -556,6 +715,21 @@ function resize() {
     p.x = clamp(p.x, R, VW - R);
     p.y = clamp(p.y, R, VH - R);
   }
+  sizeBoatCanvas();
+  for (let i = 0; i < boats.length; i++) {
+    const b = boats[i];
+    b.x = clamp(b.x, b.w, VW - b.w);
+    b.y = clamp(b.y, b.h, VH - b.h);
+  }
+}
+
+function sizeBoatCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  boatCanvas.width = Math.round(VW * dpr);
+  boatCanvas.height = Math.round(VH * dpr);
+  boatCanvas.style.width = VW + 'px';
+  boatCanvas.style.height = VH + 'px';
+  boatCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
 /* -------------------------------------------------------------- rendering */
@@ -606,17 +780,31 @@ function pointerPos(e) {
 }
 
 canvas.addEventListener('pointerdown', function (e) {
-  pointerDown = true;
   pointerPos(e);
   pmx = mx; pmy = my;
   try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  // grabbing a boat takes priority over pouring
+  let hit = null;
+  for (let i = 0; i < boats.length; i++) {
+    const b = boats[i];
+    const dx = b.x - mx, dy = b.y - my;
+    if (Math.sqrt(dx * dx + dy * dy) < Math.max(b.w, b.h) + 12) { hit = b; break; }
+  }
+  if (hit) {
+    grabBoat = hit;
+    selectedBoat = hit;
+    pointerDown = false;
+    pourBudget = 0;
+  } else {
+    pointerDown = true;
+  }
   e.preventDefault();
 });
 canvas.addEventListener('pointermove', function (e) {
   pointerPos(e);
   e.preventDefault();
 });
-function endPointer() { pointerDown = false; }
+function endPointer() { pointerDown = false; grabBoat = null; }
 window.addEventListener('pointerup', endPointer);
 window.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -640,11 +828,20 @@ goBtn.addEventListener('click', function () {
 });
 
 window.addEventListener('keydown', function (e) {
-  if (e.key === '1') setMode('pour');
-  else if (e.key === '2') setMode('stir');
-  else if (e.key === '3') setMode('erase');
-  else if (e.key === ' ' || e.code === 'Space') { wave(); e.preventDefault(); }
-  else if (e.key === 'c' || e.key === 'C') ps.length = 0;
+  const k = e.key;
+  if (k === '1') setMode('pour');
+  else if (k === '2') setMode('stir');
+  else if (k === '3') setMode('erase');
+  else if (k === ' ' || e.code === 'Space') { wave(); e.preventDefault(); }
+  else if (k === 'c' || k === 'C') ps.length = 0;
+  else if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keys.left = true; e.preventDefault(); }
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.right = true; e.preventDefault(); }
+  else if (k === 'ArrowUp' || k === 'w' || k === 'W') { hop(); e.preventDefault(); }
+});
+window.addEventListener('keyup', function (e) {
+  const k = e.key;
+  if (k === 'ArrowLeft' || k === 'a' || k === 'A') keys.left = false;
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D') keys.right = false;
 });
 
 /* ---------------------------------------------------------------- the loop */
@@ -685,6 +882,9 @@ function frame(now) {
   let steps = 0;
   while (acc >= DT && steps < 4) { step(DT); acc -= DT; steps++; }
 
+  for (let i = 0; i < boats.length; i++) updateBoat(boats[i], dt);
+  drawBoats();
+
   render(t);
 
   fpsAcc += dt; fpsCount++;
@@ -700,6 +900,7 @@ function frame(now) {
 /* -------------------------------------------------------------------- boot */
 resize();
 seedPool(clamp(Math.round(VW * 1.4), 240, 1800));
+spawnBoats();
 setMode('pour');
 requestAnimationFrame(frame);
 window.addEventListener('resize', function () { resize(); });
@@ -732,6 +933,12 @@ window.__ripple = {
   wave: function () { wave(); },
   seed: function (n) { seedPool(n || 620); },
   setMode: function (m) { setMode(m); },
+  boats: function () {
+    return boats.map(function (b) {
+      return { x: +b.x.toFixed(1), y: +b.y.toFixed(1), vx: +b.vx.toFixed(1), vy: +b.vy.toFixed(1), angle: +b.angle.toFixed(2), selected: b === selectedBoat, surf: b.surf == null ? null : +b.surf.toFixed(1) };
+    });
+  },
+  selectBoat: function (i) { selectedBoat = boats[i] || null; },
   ready: true
 };
 

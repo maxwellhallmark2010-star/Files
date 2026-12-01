@@ -15,6 +15,7 @@
     -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   #stage{position:fixed;inset:0;overflow:hidden}
   #c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  #boats{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
   #glass{position:absolute;inset:0;pointer-events:none;
     box-shadow:inset 0 0 0 1px rgba(160,230,255,.10), inset 0 0 140px rgba(0,10,20,.6), inset 0 0 40px rgba(0,0,0,.35)}
   #glass:before{content:"";position:absolute;inset:0;pointer-events:none;
@@ -70,6 +71,7 @@
 <body>
 <div id="stage">
   <canvas id="c"></canvas>
+  <canvas id="boats"></canvas>
   <div id="glass"></div>
   <div id="hud">
     <div class="bar">
@@ -82,7 +84,7 @@
         <button class="tool ghost" data-act="clear">Clear</button>
       </div>
     </div>
-    <div id="hint"><b>Drag</b> to pour water · <b>1/2/3</b> switch tools · <b>Space</b> splash · <b>C</b> clear</div>
+    <div id="hint"><b>Drag</b> to pour · <b>click a boat</b> to grab · <b>← →</b> drive · <b>Space</b> splash · <b>C</b> clear</div>
     <div id="stats"></div>
   </div>
   <div id="intro">
@@ -94,6 +96,7 @@
         <b>STIR</b><span>push the water around with your cursor</span>
         <b>ERASE</b><span>scoop water away</span>
         <b>WAVE</b><span>give the whole pool a slosh</span>
+        <b>BOATS</b><span>click a boat to grab it, or use ← → to drive it</span>
       </div>
       <button id="go">Start pouring</button>
     </div>
