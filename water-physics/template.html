@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ripple — a water sandbox</title>
+<style>
+  :root{
+    --ink:#e8f7ff; --dim:#93b6c7; --cyan:#3fe0ff; --cyan2:#0aa7d8;
+    --panel:rgba(8,24,36,.55); --line:rgba(120,210,255,.22);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#04070d;color:var(--ink);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  #stage{position:fixed;inset:0;overflow:hidden}
+  #c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  #glass{position:absolute;inset:0;pointer-events:none;
+    box-shadow:inset 0 0 0 1px rgba(160,230,255,.10), inset 0 0 140px rgba(0,10,20,.6), inset 0 0 40px rgba(0,0,0,.35)}
+  #glass:before{content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg,rgba(140,230,255,.06),transparent 22%,transparent 80%,rgba(0,0,0,.28))}
+  #hud{position:absolute;inset:0;pointer-events:none;z-index:5}
+  .bar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;
+    gap:12px;padding:16px 20px}
+  .brand{display:flex;flex-direction:column;line-height:1}
+  .brand b{font-size:20px;letter-spacing:.14em;font-weight:700;text-transform:uppercase}
+  .brand b span{color:var(--cyan)}
+  .brand small{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--dim);margin-top:6px}
+  .tools{display:flex;gap:8px;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end}
+  .tool{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+    font:inherit;font-size:13px;letter-spacing:.02em;padding:9px 14px;border-radius:999px;cursor:pointer;
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    transition:background .15s,border-color .15s,color .15s,transform .1s}
+  .tool:hover{background:rgba(20,60,85,.6)}
+  .tool:active{transform:translateY(1px)}
+  .tool.on{background:linear-gradient(180deg,rgba(63,224,255,.92),rgba(10,167,216,.92));color:#02121a;border-color:transparent;font-weight:600}
+  .tool.ghost{color:var(--dim)}
+  #stats{position:absolute;right:20px;bottom:18px;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;
+    color:var(--dim);text-align:right;letter-spacing:.03em}
+  #stats b{color:var(--ink);font-weight:600}
+  #hint{position:absolute;left:20px;bottom:18px;font-size:12px;color:var(--dim);max-width:52vw;line-height:1.5}
+  #hint b{color:var(--ink);font-weight:600}
+  #intro{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;
+    background:radial-gradient(ellipse at 50% 42%,rgba(4,10,18,.25),rgba(4,7,13,.72));transition:opacity .5s ease}
+  #intro.hide{opacity:0;pointer-events:none}
+  .card{width:min(560px,100%);padding:34px 34px 30px;border-radius:20px;text-align:center;
+    background:linear-gradient(180deg,rgba(12,34,50,.82),rgba(6,18,28,.9));
+    border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.5),inset 0 1px 0 rgba(180,240,255,.12);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+  .card h1{margin:0;font-size:clamp(38px,7vw,58px);font-weight:800;letter-spacing:.02em;line-height:.95}
+  .card h1 span{color:var(--cyan)}
+  .card .sub{margin:10px 0 0;color:var(--dim);font-size:15px;letter-spacing:.02em}
+  .rows{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;text-align:left;margin:24px auto 26px;max-width:400px;font-size:14px}
+  .rows b{font:600 12px/1 ui-monospace,Menlo,monospace;color:var(--cyan);white-space:nowrap;padding-top:2px}
+  .rows span{color:#cfe9f4}
+  #go{appearance:none;border:0;cursor:pointer;font:inherit;font-weight:700;font-size:17px;letter-spacing:.02em;
+    padding:15px 46px;border-radius:999px;color:#02121a;
+    background:linear-gradient(180deg,#7ceeff,#19b4e6);box-shadow:0 12px 30px rgba(20,170,220,.45),inset 0 1px 0 rgba(255,255,255,.5);
+    transition:transform .1s,filter .15s}
+  #go:hover{filter:brightness(1.06)}
+  #go:active{transform:translateY(1px)}
+  @media (max-width:640px){
+    .brand b{font-size:16px}.brand small{display:none}
+    .bar{padding:12px}
+    #hint{display:none}
+    .rows{font-size:13px}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="glass"></div>
+  <div id="hud">
+    <div class="bar">
+      <div class="brand"><b>Rip<span>ple</span></b><small>water sandbox</small></div>
+      <div class="tools">
+        <button class="tool on" data-mode="pour">Pour</button>
+        <button class="tool" data-mode="stir">Stir</button>
+        <button class="tool" data-mode="erase">Erase</button>
+        <button class="tool ghost" data-act="wave">Wave</button>
+        <button class="tool ghost" data-act="clear">Clear</button>
+      </div>
+    </div>
+    <div id="hint"><b>Drag</b> to pour water · <b>1/2/3</b> switch tools · <b>Space</b> splash · <b>C</b> clear</div>
+    <div id="stats"></div>
+  </div>
+  <div id="intro">
+    <div class="card">
+      <h1>Rip<span>ple</span></h1>
+      <p class="sub">A little water sandbox — pour it, stir it, watch it flow.</p>
+      <div class="rows">
+        <b>DRAG</b><span>pour a stream of water</span>
+        <b>STIR</b><span>push the water around with your cursor</span>
+        <b>ERASE</b><span>scoop water away</span>
+        <b>WAVE</b><span>give the whole pool a slosh</span>
+      </div>
+      <button id="go">Start pouring</button>
+    </div>
+  </div>
+</div>
+<script>/*__THREE__*/</script>
+<script>/*__GAME__*/</script>
+</body>
+</html>
