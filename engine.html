@@ -30,7 +30,9 @@
   button:focus-visible, select:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
   #ignition { flex: 1; font: 700 22px var(--display); letter-spacing: .1em; text-transform: uppercase; }
   #ignition.on { background: #2b1a14; border-color: var(--red); color: var(--red); }
-  #engineType { flex: 1; }
+  .seg { flex: 1; display: flex; gap: 6px; }
+  .seg button { flex: 1; padding: 10px 4px; font: 700 18px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .seg button[aria-pressed="true"] { background: var(--amber); border-color: var(--amber); color: #1a1008; }
   .toggle { flex: 1; text-align: center; }
   .toggle[aria-pressed="false"] { color: var(--dim); text-decoration: line-through; }
   #throttle { height: 150px; font: 700 34px var(--display); letter-spacing: .12em; text-transform: uppercase; border-radius: 18px;
@@ -59,11 +61,11 @@
 
   <div class="row">
     <button id="ignition" aria-pressed="false">Start</button>
-    <select id="engineType" aria-label="Engine type">
-      <option value="1">Single cylinder</option>
-      <option value="4" selected>Inline 4</option>
-      <option value="8">V8</option>
-    </select>
+    <div class="seg" id="engineType" role="group" aria-label="Engine type">
+      <button data-cyl="1" aria-pressed="false">Single</button>
+      <button data-cyl="4" aria-pressed="true">I4</button>
+      <button data-cyl="8" aria-pressed="false">V8</button>
+    </div>
   </div>
 
   <button id="throttle" disabled>Hold to rev</button>
@@ -208,7 +210,10 @@ throttle.addEventListener("contextmenu", e => e.preventDefault());
 window.addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat) press(e); });
 window.addEventListener("keyup", e => { if (e.code === "Space") release(); });
 
-$("engineType").addEventListener("change", e => { state.cyl = +e.target.value; });
+document.querySelectorAll("#engineType button").forEach(btn => btn.addEventListener("click", () => {
+  state.cyl = +btn.dataset.cyl;
+  document.querySelectorAll("#engineType button").forEach(b => b.setAttribute("aria-pressed", b === btn));
+}));
 for (const [id, key] of [["vibToggle", "vib"], ["sndToggle", "snd"]]) {
   $(id).addEventListener("click", () => {
     state[key] = !state[key];
