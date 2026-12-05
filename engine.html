@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Pocket Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  /* Layout: one centered column, gauge on top, big throttle at the thumb. Dark single-theme dashboard. */
+  :root {
+    --bg: #14110f; --panel: #1f1a17; --line: #3a312b;
+    --text: #efe6dc; --dim: #9a8c7e; --amber: #ff9d2e; --red: #ff4a3a;
+    --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+    --body: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: var(--body); }
+  body { display: flex; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; }
+  main { width: 100%; max-width: 440px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font: 700 28px var(--display); letter-spacing: .08em; text-transform: uppercase; margin: 0; }
+  .gauge { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 12px 16px; text-align: center; }
+  svg { width: 100%; height: auto; display: block; }
+  .readout { font: 700 54px var(--display); font-variant-numeric: tabular-nums; line-height: 1; margin-top: -6px; }
+  .readout small { font-size: 18px; color: var(--dim); letter-spacing: .1em; }
+  .status { color: var(--dim); font-size: 13px; margin-top: 6px; min-height: 18px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  button, select { font: 600 16px var(--body); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  #ignition { flex: 1; font: 700 22px var(--display); letter-spacing: .1em; text-transform: uppercase; }
+  #ignition.on { background: #2b1a14; border-color: var(--red); color: var(--red); }
+  #engineType { flex: 1; }
+  .toggle { flex: 1; text-align: center; }
+  .toggle[aria-pressed="false"] { color: var(--dim); text-decoration: line-through; }
+  #throttle { height: 150px; font: 700 34px var(--display); letter-spacing: .12em; text-transform: uppercase; border-radius: 18px;
+    background: linear-gradient(180deg, #3a2a1c, #251b13); border-color: var(--amber); touch-action: none; }
+  #throttle.down { background: var(--amber); color: #1a1008; }
+  #throttle:disabled { opacity: .4; border-color: var(--line); }
+  .hint { color: var(--dim); font-size: 13px; line-height: 1.4; margin: 0; }
+  #hapticSwitch { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pocket Engine</h1>
+
+  <section class="gauge" aria-label="Tachometer">
+    <svg viewBox="0 0 300 175" aria-hidden="true">
+      <path id="arc" d="M 30 160 A 120 120 0 0 1 270 160" fill="none" stroke="#3a312b" stroke-width="14" stroke-linecap="round"/>
+      <path id="redzone" d="M 261 114 A 120 120 0 0 1 270 160" fill="none" stroke="#ff4a3a" stroke-width="14" stroke-linecap="round"/>
+      <g id="ticks" stroke="#9a8c7e" stroke-width="2"></g>
+      <g id="needle" style="transform-origin:150px 160px"><line x1="150" y1="160" x2="150" y2="58" stroke="#ff9d2e" stroke-width="4" stroke-linecap="round"/></g>
+      <circle cx="150" cy="160" r="9" fill="#efe6dc"/>
+    </svg>
+    <div class="readout"><span id="rpm">0</span> <small>RPM</small></div>
+    <div class="status" id="status"></div>
+  </section>
+
+  <div class="row">
+    <button id="ignition" aria-pressed="false">Start</button>
+    <select id="engineType" aria-label="Engine type">
+      <option value="1">Single cylinder</option>
+      <option value="4" selected>Inline 4</option>
+      <option value="8">V8</option>
+    </select>
+  </div>
+
+  <button id="throttle" disabled>Hold to rev</button>
+
+  <div class="row">
+    <button class="toggle" id="vibToggle" aria-pressed="true">Vibration</button>
+    <button class="toggle" id="sndToggle" aria-pressed="true">Sound</button>
+  </div>
+
+  <p class="hint">Start the engine, then hold the pedal to rev. It idles at 900 RPM and cuts out at the 7,000 RPM limiter.</p>
+  <label id="hapticLabel"><input type="checkbox" switch id="hapticSwitch" tabindex="-1" aria-hidden="true"></label>
+</main>
+
+<script>
+const IDLE = 900, REDLINE = 7000, MAX_GAUGE = 8000;
+const $ = id => document.getElementById(id);
+const canUseVibrate = typeof navigator.vibrate === "function";
+
+const state = { on: false, cranking: 0, rpm: 0, throttle: 0, cyl: 4, vib: true, snd: true, limiter: 0 };
+
+/* ---------- Gauge ---------- */
+const needle = $("needle");
+for (let k = 0; k <= 8; k++) {            // one tick per 1,000 RPM, sweeping the 180° arc
+  const a = Math.PI * (1 - k / 8);
+  const x1 = 150 + 106 * Math.cos(a), y1 = 160 - 106 * Math.sin(a);
+  const x2 = 150 + 94 * Math.cos(a), y2 = 160 - 94 * Math.sin(a);
+  $("ticks").insertAdjacentHTML("beforeend", `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+}
+function drawGauge() {
+  const deg = -90 + 180 * Math.min(state.rpm, MAX_GAUGE) / MAX_GAUGE;
+  needle.style.transform = `rotate(${deg}deg)`;
+  $("rpm").textContent = Math.round(state.rpm / 10) * 10;
+}
+
+/* ---------- Sound (Web Audio) ---------- */
+let ac, osc1, osc2, filter, gain, noiseGain;
+function initAudio() {
+  if (ac) return;
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  osc1 = ac.createOscillator(); osc1.type = "sawtooth";
+  osc2 = ac.createOscillator(); osc2.type = "square";
+  filter = ac.createBiquadFilter(); filter.type = "lowpass"; filter.Q.value = 2;
+  gain = ac.createGain(); gain.gain.value = 0;
+  osc1.connect(filter); osc2.connect(filter); filter.connect(gain); gain.connect(ac.destination);
+
+  // Exhaust hiss: looped noise through its own gain
+  const buf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const noise = ac.createBufferSource(); noise.buffer = buf; noise.loop = true;
+  const nf = ac.createBiquadFilter(); nf.type = "bandpass"; nf.frequency.value = 600;
+  noiseGain = ac.createGain(); noiseGain.gain.value = 0;
+  noise.connect(nf); nf.connect(noiseGain); noiseGain.connect(ac.destination);
+  osc1.start(); osc2.start(); noise.start();
+}
+function updateAudio() {
+  if (!ac) return;
+  const t = ac.currentTime, running = state.rpm > 80 && state.snd;
+  const fire = state.rpm / 60 * state.cyl / 2;       // firing frequency of a 4-stroke engine
+  osc1.frequency.setTargetAtTime(Math.max(fire, 8), t, 0.03);
+  osc2.frequency.setTargetAtTime(Math.max(fire * 2, 16), t, 0.03);
+  filter.frequency.setTargetAtTime(250 + state.rpm * 0.5 + state.throttle * 500, t, 0.05);
+  const load = 0.12 + state.throttle * 0.18;
+  gain.gain.setTargetAtTime(running ? load : 0, t, 0.05);
+  noiseGain.gain.setTargetAtTime(running ? 0.02 + state.throttle * 0.06 : 0, t, 0.08);
+}
+
+/* ---------- Vibration ---------- */
+// Phones can't pulse at real firing rates, so firing frequency is mapped into a pulse period of 110 ms (idle) to 40 ms (redline).
+function pulsePeriod() {
+  const k = Math.min(Math.max((state.rpm - IDLE) / (REDLINE - IDLE), 0), 1);
+  return 110 - 70 * k;
+}
+function pulseOn(period) { return period * (0.45 + 0.3 * state.throttle); }
+
+let lastVib = 0;
+function updateVibration(now) {
+  const running = state.vib && state.rpm > 80;
+  if (!running) {
+    if (canUseVibrate && lastVib) { navigator.vibrate(0); lastVib = 0; }
+    return;
+  }
+  if (!canUseVibrate) return;                       // iOS path runs in iosLoop()
+  if (now - lastVib < 280) return;                  // re-send a ~400 ms pattern before it runs out
+  const p = pulsePeriod(), on = Math.round(pulseOn(p)), off = Math.round(p - on);
+  const pattern = [];
+  for (let t = 0; t < 400; t += p) pattern.push(on, off);
+  navigator.vibrate(pattern);
+  lastVib = now;
+}
+
+// iOS Safari has no Vibration API, but toggling a <input switch> gives a haptic tap on iOS 17.4+.
+function iosLoop() {
+  if (!canUseVibrate && state.vib && state.rpm > 80) $("hapticLabel").click();
+  setTimeout(iosLoop, Math.max(pulsePeriod() * 1.6, 60));
+}
+
+/* ---------- Engine model ---------- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+
+  let target = 0;
+  if (state.on) {
+    if (state.cranking > 0) { state.cranking -= dt; target = 250; }          // starter motor
+    else target = IDLE + state.throttle * (REDLINE - IDLE);
+  }
+  if (state.limiter > 0) { state.limiter -= dt; target = REDLINE - 900; }    // limiter cut
+  const rate = target > state.rpm ? 3.2 : 1.6;                                // revs climb faster than they fall
+  state.rpm += (target - state.rpm) * Math.min(rate * dt, 1);
+  if (state.rpm < 60 && !state.on) state.rpm = 0;
+  if (state.rpm >= REDLINE - 40 && state.throttle > 0.9 && !state.limiter) state.limiter = 0.12;
+
+  updateAudio(); updateVibration(now); drawGauge();
+  $("status").textContent = statusText();
+  requestAnimationFrame(frame);
+}
+function statusText() {
+  if (!state.on) return "Engine off";
+  if (state.cranking > 0) return "Cranking…";
+  if (state.limiter > 0) return "Limiter!";
+  return state.rpm > REDLINE * 0.85 ? "Near redline" : "Running";
+}
+
+/* ---------- Controls ---------- */
+const ignition = $("ignition"), throttle = $("throttle");
+ignition.addEventListener("click", () => {
+  initAudio(); if (ac.state === "suspended") ac.resume();
+  state.on = !state.on;
+  if (state.on) { state.cranking = 0.7; if (canUseVibrate && state.vib) navigator.vibrate(80); }
+  else { state.throttle = 0; throttle.classList.remove("down"); }
+  ignition.textContent = state.on ? "Stop" : "Start";
+  ignition.classList.toggle("on", state.on);
+  ignition.setAttribute("aria-pressed", state.on);
+  throttle.disabled = !state.on;
+});
+
+const press = e => { e.preventDefault(); if (state.on) { state.throttle = 1; throttle.classList.add("down"); } };
+const release = () => { state.throttle = 0; throttle.classList.remove("down"); };
+throttle.addEventListener("pointerdown", press);
+["pointerup", "pointercancel", "pointerleave"].forEach(ev => throttle.addEventListener(ev, release));
+throttle.addEventListener("contextmenu", e => e.preventDefault());
+window.addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat) press(e); });
+window.addEventListener("keyup", e => { if (e.code === "Space") release(); });
+
+$("engineType").addEventListener("change", e => { state.cyl = +e.target.value; });
+for (const [id, key] of [["vibToggle", "vib"], ["sndToggle", "snd"]]) {
+  $(id).addEventListener("click", () => {
+    state[key] = !state[key];
+    $(id).setAttribute("aria-pressed", state[key]);
+  });
+}
+
+$("status").textContent = "Engine off";
+document.querySelector(".hint").insertAdjacentText("beforeend",
+  canUseVibrate ? " Vibration is supported on this device."
+                : " This browser has no vibration API, so it falls back to an iPhone haptic tap, which may feel weaker.");
+iosLoop();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
