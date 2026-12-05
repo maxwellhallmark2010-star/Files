@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Color Flashlight</title>
+<style>
+  /* Layout: the whole screen is the light; a control sheet sits at the bottom and hides when you tap the light. */
+  :root {
+    --sheet: rgba(12, 12, 14, .82); --line: rgba(255, 255, 255, .22); --text: #f4f4f5; --dim: #b4b4bb;
+    --body: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; font-family: var(--body); background: #fff; user-select: none; -webkit-user-select: none; }
+  #light { position: fixed; inset: 0; }
+  #sheet { position: fixed; left: 0; right: 0; bottom: 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    background: var(--sheet); color: var(--text); backdrop-filter: blur(10px); border-radius: 20px 20px 0 0;
+    display: flex; flex-direction: column; gap: 14px; max-width: 520px; margin: 0 auto; transition: transform .25s; }
+  #sheet.hidden { transform: translateY(110%); }
+  .swatches { display: flex; gap: 10px; justify-content: space-between; }
+  .swatch { width: 100%; max-width: 44px; aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); padding: 0; }
+  .swatch:focus-visible, .mode:focus-visible, #peek:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+  label { font-size: 13px; color: var(--dim); display: flex; flex-direction: column; gap: 6px; }
+  input[type=range] { width: 100%; height: 28px; margin: 0; }
+  #hue { -webkit-appearance: none; appearance: none; height: 18px; border-radius: 9px; border: 1px solid var(--line);
+    background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+  #hue::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 3px solid #222; }
+  #hue::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 3px solid #222; }
+  .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .mode { font: 600 14px var(--body); color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: 12px 4px; }
+  .mode[aria-pressed="true"] { background: var(--text); color: #111; border-color: var(--text); }
+  .tip { margin: 0; font-size: 12px; color: var(--dim); text-align: center; }
+  #peek { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top)); width: 44px; height: 44px; border-radius: 50%;
+    border: 1px solid var(--line); background: var(--sheet); color: var(--text); font-size: 18px; display: none; }
+  #sheet.hidden ~ #peek { display: block; }
+</style>
+</head>
+<body>
+<div id="light"></div>
+
+<section id="sheet" aria-label="Flashlight controls">
+  <div class="swatches" id="swatches"></div>
+  <label>Color
+    <input type="range" id="hue" min="0" max="360" value="200" aria-label="Color">
+  </label>
+  <div class="modes" id="modes">
+    <button class="mode" data-mode="solid" aria-pressed="true">Solid</button>
+    <button class="mode" data-mode="rainbow" aria-pressed="false">Rainbow</button>
+    <button class="mode" data-mode="strobe" aria-pressed="false">Strobe</button>
+    <button class="mode" data-mode="police" aria-pressed="false">Police</button>
+  </div>
+  <label>Speed
+    <input type="range" id="speed" min="1" max="10" value="5" aria-label="Speed">
+  </label>
+  <p class="tip">Tap the light to hide these controls. Turn your phone's screen brightness all the way up.</p>
+</section>
+<button id="peek" aria-label="Show controls">☰</button>
+
+<script>
+const $ = id => document.getElementById(id);
+const light = $("light"), sheet = $("sheet");
+
+// Solid color: hue/saturation/lightness. White is saturation 0, lightness 100.
+const state = { h: 200, s: 100, l: 50, mode: "solid", speed: 5 };
+const PRESETS = [
+  ["White", 0, 0, 100], ["Red", 0, 100, 50], ["Orange", 28, 100, 50], ["Yellow", 55, 100, 50],
+  ["Green", 120, 100, 50], ["Cyan", 180, 100, 50], ["Blue", 225, 100, 55], ["Pink", 320, 100, 60],
+];
+const hsl = (h, s, l) => `hsl(${h % 360} ${s}% ${l}%)`;
+
+PRESETS.forEach(([name, h, s, l]) => {
+  const b = document.createElement("button");
+  b.className = "swatch"; b.title = name; b.setAttribute("aria-label", name);
+  b.style.background = hsl(h, s, l);
+  b.addEventListener("click", () => { Object.assign(state, { h, s, l, mode: "solid" }); syncUI(); });
+  $("swatches").appendChild(b);
+});
+
+$("hue").addEventListener("input", e => { Object.assign(state, { h: +e.target.value, s: 100, l: 50, mode: "solid" }); syncUI(); });
+$("speed").addEventListener("input", e => { state.speed = +e.target.value; });
+document.querySelectorAll(".mode").forEach(b => b.addEventListener("click", () => { state.mode = b.dataset.mode; syncUI(); }));
+
+function syncUI() {
+  document.querySelectorAll(".mode").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === state.mode));
+  $("hue").value = state.h % 360;
+}
+
+// Tap the light to hide or show the controls.
+light.addEventListener("click", () => sheet.classList.toggle("hidden"));
+$("peek").addEventListener("click", () => sheet.classList.remove("hidden"));
+
+// Animation: each mode just picks a color for the current time.
+function colorAt(ms) {
+  const rate = state.speed;                       // 1 (slow) to 10 (fast)
+  switch (state.mode) {
+    case "rainbow": return hsl(ms * rate * 0.04, 100, 50);
+    case "strobe": return Math.floor(ms / (400 / rate)) % 2 ? hsl(state.h, state.s, state.l) : "#000";
+    case "police": return Math.floor(ms / (300 / rate)) % 2 ? "hsl(0 100% 50%)" : "hsl(225 100% 50%)";
+    default: return hsl(state.h, state.s, state.l);
+  }
+}
+function tick(ms) { light.style.background = colorAt(ms); requestAnimationFrame(tick); }
+requestAnimationFrame(tick);
+
+// Keep the screen awake while the light is on. Some browsers or frames refuse; that's fine.
+async function keepAwake() {
+  try { if (navigator.wakeLock) await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+keepAwake();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
+syncUI();
+</script>
+</body>
+</html>
