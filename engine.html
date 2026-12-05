@@ -138,7 +138,11 @@ function pulsePeriod() {
   const k = Math.min(Math.max((state.rpm - IDLE) / (REDLINE - IDLE), 0), 1);
   return 110 - 70 * k;
 }
-function pulseOn(period) { return period * (0.45 + 0.3 * state.throttle); }
+// Android only lets a page switch the motor on or off, so "bigger" means longer on-time and shorter gaps.
+function pulseOn(period) {
+  const duty = state.limiter > 0 ? 0.5 : 0.72 + 0.26 * state.throttle;   // limiter cut gives a stutter
+  return Math.min(period * duty, period - 8);                             // always leave an 8 ms gap so pulses stay distinct
+}
 
 let lastVib = 0;
 function updateVibration(now) {
@@ -194,7 +198,7 @@ const ignition = $("ignition"), throttle = $("throttle");
 ignition.addEventListener("click", () => {
   initAudio(); if (ac.state === "suspended") ac.resume();
   state.on = !state.on;
-  if (state.on) { state.cranking = 0.7; if (canUseVibrate && state.vib) navigator.vibrate(80); }
+  if (state.on) { state.cranking = 0.7; if (canUseVibrate && state.vib) navigator.vibrate(250); }
   else { state.throttle = 0; throttle.classList.remove("down"); }
   ignition.textContent = state.on ? "Stop" : "Start";
   ignition.classList.toggle("on", state.on);
