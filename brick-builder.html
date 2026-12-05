@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Brick Builder</title>
+<style>
+  /* Layout: full-screen 3D view, mode tabs on top, tool panel at the bottom. Light single-theme toy-box look. */
+  :root { --bg: #e6ecf2; --panel: rgba(255,255,255,.93); --line: #c9d3dd; --text: #1d2733; --dim: #5d6b7a; --accent: #e3000b;
+    --display: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color-scheme: light; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: var(--display); overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #tabs { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; }
+  .tab { flex: 1; font: 700 16px var(--display); padding: 12px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel); color: var(--text); }
+  .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .panel { position: fixed; left: 10px; right: 10px; bottom: 10px; padding: 10px; background: var(--panel); border: 2px solid var(--line);
+    border-radius: 16px; display: flex; flex-direction: column; gap: 8px; max-width: 640px; margin: 0 auto; }
+  .panel[hidden] { display: none; }
+  .row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  button.b { font: 700 14px var(--display); flex: 0 0 auto; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--text); }
+  button.b[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: #fff; }
+  .sw { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 8px; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--line); padding: 0; }
+  .sw[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--text); }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .hint { font-size: 12px; color: var(--dim); margin: 0; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="tabs" role="tablist">
+  <button class="tab" id="tabFig" role="tab" aria-selected="true">Minifigure</button>
+  <button class="tab" id="tabBuild" role="tab" aria-selected="false">Build</button>
+</div>
+
+<section class="panel" id="figPanel">
+  <div class="row" id="partRow"></div>
+  <div class="row" id="figPalette"></div>
+  <div class="row">
+    <button class="b" id="faceBtn" aria-pressed="true">Face</button>
+    <button class="b" id="poseBtn">Pose: Stand</button>
+    <button class="b" id="spinBtn" aria-pressed="true">Spin</button>
+    <button class="b" id="toBuild">Use in Build →</button>
+  </div>
+</section>
+
+<section class="panel" id="buildPanel" hidden>
+  <div class="row" id="typeRow"></div>
+  <div class="row" id="buildPalette"></div>
+  <div class="row">
+    <button class="b" id="rotBtn">Rotate</button>
+    <button class="b" id="eraseBtn" aria-pressed="false">Erase</button>
+    <button class="b" id="undoBtn">Undo</button>
+    <button class="b" id="clearBtn">Clear</button>
+  </div>
+  <p class="hint" id="count"></p>
+</section>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const $ = id => document.getElementById(id);
+const COLORS = ["#c91a09", "#0055bf", "#f2cd37", "#237841", "#f2f3f2", "#05131d", "#fe8a18", "#9ba19d", "#e4cd9e", "#582a12", "#fc97ac", "#a5ca18"];
+const GRID = 16;                                   // baseplate is 16 x 16 studs; 1 unit = 1 stud pitch (8 mm)
+const TYPES = {
+  b11: { w: 1, d: 1, h: 1.2, name: "1×1" },  b12: { w: 1, d: 2, h: 1.2, name: "1×2" },
+  b22: { w: 2, d: 2, h: 1.2, name: "2×2" },  b24: { w: 2, d: 4, h: 1.2, name: "2×4" },
+  p24: { w: 2, d: 4, h: 0.4, name: "Plate 2×4" }, fig: { w: 2, d: 1, h: 3.7, name: "Minifig" },
+};
+
+/* ---------- Renderer, scene, light ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xe6ecf2);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(8, 18, 10); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
+scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.8));
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.495;
+
+/* ---------- Shared parts ---------- */
+const mats = {};
+const mat = c => mats[c] ??= new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0, envMapIntensity: 0.55 });
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const cyl = (r, h, n = 20) => new THREE.CylinderGeometry(r, r, h, n);
+const part = (geo, color, x, y, z, parent) => {
+  const m = new THREE.Mesh(geo, mat(color)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+};
+const G = { stud: cyl(0.3, 0.18), hips: box(1.9, 0.3, 0.95), leg: box(0.92, 1.0, 0.95), torso: box(1.9, 1.3, 0.95), neck: cyl(0.3, 0.14),
+  head: cyl(0.52, 0.78, 28), arm: box(0.46, 1.05, 0.55), hand: cyl(0.27, 0.34, 16),
+  eye: new THREE.CircleGeometry(0.06, 12), smile: new THREE.TorusGeometry(0.22, 0.025, 8, 20, Math.PI) };
+const black = new THREE.MeshBasicMaterial({ color: 0x111111 });
+
+/* ---------- The minifigure: boxes and cylinders on pivots so poses can bend the limbs ---------- */
+const POSES = {
+  Stand: { aL: [0, 0], aR: [0, 0], lL: 0, lR: 0 },     // arms [x swing, z lift], legs x swing
+  Wave:  { aL: [0, 0], aR: [0, 2.6], lL: 0, lR: 0 },
+  Walk:  { aL: [0.6, 0], aR: [-0.6, 0], lL: -0.5, lR: 0.5 },
+  Cheer: { aL: [0, -2.7], aR: [0, 2.7], lL: 0, lR: 0 },
+};
+function makeMinifig({ head, torso, legs, face, pose }) {
+  const g = new THREE.Group(), p = POSES[pose] || POSES.Stand;
+  part(G.hips, legs, 0, 1.15, 0, g); part(G.torso, torso, 0, 1.95, 0, g);
+  part(G.neck, head, 0, 2.66, 0, g); part(G.head, head, 0, 3.11, 0, g); part(G.stud, head, 0, 3.59, 0, g);
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Group(); leg.position.set(s * 0.48, 1.0, 0); leg.rotation.x = s < 0 ? p.lL : p.lR;
+    part(G.leg, legs, 0, -0.5, 0, leg); g.add(leg);
+    const arm = new THREE.Group(); arm.position.set(s * 1.18, 2.5, 0);
+    const [sw, lift] = s < 0 ? p.aL : p.aR; arm.rotation.set(sw, 0, lift);
+    part(G.arm, torso, 0, -0.5, 0, arm); part(G.hand, head, 0, -1.22, 0, arm); g.add(arm);
+  }
+  if (face) {
+    const f = new THREE.Group(); g.add(f);
+    for (const s of [-1, 1]) { const e = new THREE.Mesh(G.eye, black); e.position.set(s * 0.17, 3.2, 0.5); f.add(e); }
+    const sm = new THREE.Mesh(G.smile, black); sm.position.set(0, 3.1, 0.5); sm.rotation.z = Math.PI; f.add(sm);
+  }
+  return g;
+}
+
+/* ---------- A brick: one box plus a stud per cell ---------- */
+function makeBrick(w, d, h, color) {
+  const g = new THREE.Group();
+  part(box(w - 0.05, h, d - 0.05), color, 0, h / 2, 0, g);
+  for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) part(G.stud, color, i - w / 2 + 0.5, h + 0.09, j - d / 2 + 0.5, g);
+  return g;
+}
+
+/* ---------- Minifigure tab ---------- */
+const fig = { head: "#f2cd37", torso: "#0055bf", legs: "#05131d", face: true, pose: "Stand", part: "torso" };
+const showcase = new THREE.Group(); scene.add(showcase);
+function drawFigure() {
+  showcase.clear();
+  showcase.add(makeBrick(4, 4, 0.4, "#9ba19d").translateY(-0.4));
+  showcase.add(makeMinifig(fig));
+}
+
+/* ---------- Build tab ---------- */
+const buildScene = new THREE.Group(); scene.add(buildScene);
+const bricksGroup = new THREE.Group(); buildScene.add(bricksGroup);
+const baseplate = new THREE.Mesh(box(GRID, 0.4, GRID), mat("#3a7d44")); baseplate.position.y = -0.2; baseplate.receiveShadow = true; buildScene.add(baseplate);
+const studs = new THREE.InstancedMesh(G.stud, mat("#3a7d44"), GRID * GRID); studs.receiveShadow = studs.castShadow = true;
+for (let i = 0; i < GRID; i++) for (let j = 0; j < GRID; j++) studs.setMatrixAt(i * GRID + j, new THREE.Matrix4().makeTranslation(i - GRID / 2 + 0.5, 0.09, j - GRID / 2 + 0.5));
+buildScene.add(studs);
+const ghost = new THREE.Mesh(box(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false })); ghost.visible = false; buildScene.add(ghost);
+
+let bricks = [], history = [];
+const build = { type: "b22", color: "#c91a09", rot: 0, erase: false };
+const dims = b => { const t = TYPES[b.t]; return b.r ? { w: t.d, d: t.w, h: t.h } : { w: t.w, d: t.d, h: t.h }; };
+const overlaps = (a, b) => a.ix < b.ix + b.w && b.ix < a.ix + a.w && a.iz < b.iz + b.d && b.iz < a.iz + a.d;
+
+function rebuild() {
+  bricksGroup.clear();
+  bricks.forEach((b, i) => {
+    const q = dims(b);
+    const g = b.t === "fig" ? makeMinifig(b.fig) : makeBrick(q.w, q.d, q.h, b.c);
+    if (b.t === "fig" && b.r) g.rotation.y = Math.PI / 2;
+    const holder = new THREE.Group(); holder.add(g);
+    holder.position.set(b.ix - GRID / 2 + q.w / 2, b.y, b.iz - GRID / 2 + q.d / 2);
+    holder.traverse(o => { o.userData.idx = i; }); bricksGroup.add(holder);
+  });
+  $("count").textContent = `${bricks.length} pieces. Tap to place, drag to look around, pinch to zoom.`;
+}
+const baseFor = r => bricks.reduce((y, b) => overlaps(r, { ix: b.ix, iz: b.iz, ...dims(b) }) ? Math.max(y, b.y + dims(b).h) : y, 0);
+function snapshot() { history.push(JSON.stringify(bricks)); if (history.length > 50) history.shift(); }
+function place(t, c, ix, iz, r, figCfg) {
+  const q = dims({ t, r });
+  const rec = { ix, iz, w: q.w, d: q.d };
+  bricks.push({ t, c, ix, iz, r, y: baseFor(rec), ...(t === "fig" ? { fig: { ...figCfg } } : {}) });
+}
+function removeAt(i) {                              // pieces left with nothing underneath fall away too
+  bricks.splice(i, 1);
+  const held = b => b.y < 0.001 || bricks.some(o => o !== b && Math.abs(o.y + dims(o).h - b.y) < 0.001 && overlaps({ ix: b.ix, iz: b.iz, ...dims(b) }, { ix: o.ix, iz: o.iz, ...dims(o) }));
+  for (let again = true; again;) {
+    again = false;
+    for (let k = bricks.length - 1; k >= 0; k--) if (!held(bricks[k])) { bricks.splice(k, 1); again = true; }
+  }
+}
+
+/* Pointer picking */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pick(e) {
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  return ray.intersectObjects([baseplate, studs, bricksGroup], true)[0];
+}
+function target(hit) {                              // footprint and height for the piece the pointer is over
+  const p = hit.point.clone(), n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  if (Math.abs(n.y) < 0.5) p.addScaledVector(n, 0.4);
+  const q = dims({ t: build.type, r: build.rot });
+  const ix = Math.min(Math.max(Math.round(p.x + GRID / 2 - q.w / 2), 0), GRID - q.w);
+  const iz = Math.min(Math.max(Math.round(p.z + GRID / 2 - q.d / 2), 0), GRID - q.d);
+  return { ix, iz, y: baseFor({ ix, iz, w: q.w, d: q.d }), ...q };
+}
+let downAt = null, mode = "fig";
+const el = renderer.domElement;
+el.addEventListener("pointerdown", e => { downAt = [e.clientX, e.clientY]; });
+el.addEventListener("pointermove", e => {
+  if (mode !== "build" || build.erase) { ghost.visible = false; return; }
+  const hit = pick(e); if (!hit) { ghost.visible = false; return; }
+  const t = target(hit);
+  ghost.scale.set(t.w, t.h, t.d); ghost.position.set(t.ix - GRID / 2 + t.w / 2, t.y + t.h / 2, t.iz - GRID / 2 + t.d / 2);
+  ghost.material.color.set(build.type === "fig" ? "#ffffff" : build.color); ghost.visible = true;
+});
+el.addEventListener("pointerleave", () => { ghost.visible = false; });
+el.addEventListener("pointerup", e => {
+  if (mode !== "build" || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) { downAt = null; return; }
+  downAt = null; const hit = pick(e); if (!hit) return;
+  if (build.erase) {
+    if (hit.object.userData.idx === undefined) return;
+    snapshot(); removeAt(hit.object.userData.idx);
+  } else {
+    const t = target(hit); snapshot(); place(build.type, build.color, t.ix, t.iz, build.rot, fig);
+  }
+  ghost.visible = false; rebuild();
+});
+
+/* ---------- UI wiring ---------- */
+function palette(rowId, current, onPick) {
+  const row = $(rowId); row.innerHTML = "";
+  COLORS.forEach(c => {
+    const b = document.createElement("button"); b.className = "sw"; b.style.background = c; b.setAttribute("aria-label", c);
+    b.setAttribute("aria-pressed", c === current()); b.onclick = () => { onPick(c); palette(rowId, current, onPick); };
+    row.appendChild(b);
+  });
+}
+function chips(rowId, items, current, onPick) {
+  const row = $(rowId); row.innerHTML = "";
+  items.forEach(([key, label]) => {
+    const b = document.createElement("button"); b.className = "b"; b.textContent = label; b.setAttribute("aria-pressed", key === current());
+    b.onclick = () => { onPick(key); chips(rowId, items, current, onPick); }; row.appendChild(b);
+  });
+}
+const drawFigUI = () => {
+  chips("partRow", [["head", "Head and hands"], ["torso", "Torso and arms"], ["legs", "Legs"]], () => fig.part, k => { fig.part = k; drawFigUI(); });
+  palette("figPalette", () => fig[fig.part], c => { fig[fig.part] = c; drawFigure(); });
+};
+const drawBuildUI = () => {
+  chips("typeRow", Object.entries(TYPES).map(([k, t]) => [k, t.name]), () => build.type, k => { build.type = k; });
+  palette("buildPalette", () => build.color, c => { build.color = c; });
+};
+
+const views = { fig: { pos: [5.5, 3.6, 9], target: [0, 1.7, 0] }, build: { pos: [13, 15, 17], target: [0, 1, 0] } };
+function setMode(m) {
+  mode = m; showcase.visible = m === "fig"; buildScene.visible = m === "build";
+  $("figPanel").hidden = m !== "fig"; $("buildPanel").hidden = m !== "build";
+  $("tabFig").setAttribute("aria-selected", m === "fig"); $("tabBuild").setAttribute("aria-selected", m === "build");
+  controls.autoRotate = m === "fig" && $("spinBtn").getAttribute("aria-pressed") === "true";
+  const v = views[m]; camera.position.set(...v.pos); controls.target.set(...v.target); controls.update();
+  ghost.visible = false; if (m === "build") { drawBuildUI(); rebuild(); }
+}
+$("tabFig").onclick = () => setMode("fig");
+$("tabBuild").onclick = () => setMode("build");
+$("toBuild").onclick = () => { build.type = "fig"; setMode("build"); };
+$("faceBtn").onclick = () => { fig.face = !fig.face; $("faceBtn").setAttribute("aria-pressed", fig.face); drawFigure(); };
+$("poseBtn").onclick = () => {
+  const names = Object.keys(POSES); fig.pose = names[(names.indexOf(fig.pose) + 1) % names.length];
+  $("poseBtn").textContent = "Pose: " + fig.pose; drawFigure();
+};
+$("spinBtn").onclick = () => { const on = $("spinBtn").getAttribute("aria-pressed") !== "true"; $("spinBtn").setAttribute("aria-pressed", on); controls.autoRotate = on; };
+$("rotBtn").onclick = () => { build.rot ^= 1; };
+$("eraseBtn").onclick = () => { build.erase = !build.erase; $("eraseBtn").setAttribute("aria-pressed", build.erase); };
+$("undoBtn").onclick = () => { if (history.length) { bricks = JSON.parse(history.pop()); rebuild(); } };
+$("clearBtn").onclick = () => { if (bricks.length) { snapshot(); bricks = []; rebuild(); } };
+addEventListener("keydown", e => { if (e.key === "r" || e.key === "R") build.rot ^= 1; });
+
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener("resize", resize); resize();
+
+/* Open with a small demo so the Build tab isn't empty */
+place("b24", "#c91a09", 5, 6, 0); place("b22", "#0055bf", 5, 6, 0); place("p24", "#f2cd37", 8, 5, 1);
+place("fig", null, 9, 8, 0, fig);
+drawFigure(); drawFigUI(); controls.autoRotateSpeed = 2; setMode("fig");
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>
