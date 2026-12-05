@@ -140,8 +140,8 @@ function pulsePeriod() {
 }
 // Android only lets a page switch the motor on or off, so "bigger" means longer on-time and shorter gaps.
 function pulseOn(period) {
-  const duty = state.limiter > 0 ? 0.5 : 0.72 + 0.26 * state.throttle;   // limiter cut gives a stutter
-  return Math.min(period * duty, period - 8);                             // always leave an 8 ms gap so pulses stay distinct
+  const duty = state.limiter > 0 ? 0.5 : 0.9 + 0.1 * state.throttle;     // limiter cut gives a stutter
+  return Math.min(period * duty, period - 4);                             // tiny 4 ms gap keeps it a buzz, not a hum
 }
 
 let lastVib = 0;
@@ -155,7 +155,8 @@ function updateVibration(now) {
   if (now - lastVib < 280) return;                  // re-send a ~400 ms pattern before it runs out
   const p = pulsePeriod(), on = Math.round(pulseOn(p)), off = Math.round(p - on);
   const pattern = [];
-  for (let t = 0; t < 400; t += p) pattern.push(on, off);
+  if (state.throttle > 0.9 && !state.limiter) pattern.push(450);          // pedal down: motor on continuously
+  else for (let t = 0; t < 400; t += p) pattern.push(on, off);
   navigator.vibrate(pattern);
   lastVib = now;
 }
@@ -198,7 +199,7 @@ const ignition = $("ignition"), throttle = $("throttle");
 ignition.addEventListener("click", () => {
   initAudio(); if (ac.state === "suspended") ac.resume();
   state.on = !state.on;
-  if (state.on) { state.cranking = 0.7; if (canUseVibrate && state.vib) navigator.vibrate(250); }
+  if (state.on) { state.cranking = 0.7; if (canUseVibrate && state.vib) navigator.vibrate(400); }
   else { state.throttle = 0; throttle.classList.remove("down"); }
   ignition.textContent = state.on ? "Stop" : "Start";
   ignition.classList.toggle("on", state.on);
