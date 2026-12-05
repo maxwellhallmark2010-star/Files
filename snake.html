@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Snake</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #1b1f2a; font-family: system-ui, sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; }
+
+  /* Handset shell */
+  .phone {
+    width: min(94vw, 420px); padding: 22px 20px 26px; border-radius: 38px 38px 46px 46px;
+    background: linear-gradient(160deg, #3b5aa8, #263a72); box-shadow: 0 18px 40px #0008, inset 0 2px 0 #fff3;
+  }
+  .brand { text-align: center; color: #d9e2ff; letter-spacing: 6px; font-size: 12px; margin-bottom: 10px; opacity: .8; }
+  .bezel { background: #17213f; padding: 14px; border-radius: 14px 14px 26px 26px; box-shadow: inset 0 3px 8px #000a; }
+
+  /* LCD: 84x48 pixels, scaled up with a faint pixel grid on top */
+  .lcd { position: relative; width: 100%; aspect-ratio: 84 / 48; background: #c7f0d8; box-shadow: inset 0 0 10px #43523d66; }
+  .lcd canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .lcd::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(to right, #c7f0d8aa 1px, transparent 1px),
+      linear-gradient(to bottom, #c7f0d8aa 1px, transparent 1px);
+    background-size: calc(100% / 84) calc(100% / 48);
+  }
+
+  /* On-screen controls */
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 210px; margin: 20px auto 0; }
+  .pad button {
+    height: 54px; border: 0; border-radius: 14px; font-size: 20px; color: #e8edff; cursor: pointer;
+    background: linear-gradient(#5a76c4, #3a53a0); box-shadow: 0 3px 0 #1a2858, 0 5px 8px #0006;
+  }
+  .pad button:active { transform: translateY(2px); box-shadow: 0 1px 0 #1a2858; }
+  .pad .start { font-size: 11px; letter-spacing: 1px; background: linear-gradient(#e4e8f5, #aab3d0); color: #1a2858; box-shadow: 0 3px 0 #6a7396, 0 5px 8px #0006; }
+  .hint { text-align: center; color: #b8c4ee; font-size: 12px; margin-top: 14px; opacity: .7; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="brand">SNAKE</div>
+  <div class="bezel"><div class="lcd" id="lcd"><canvas id="screen" width="84" height="48"></canvas></div></div>
+  <div class="pad">
+    <span></span><button data-dir="up" aria-label="Up">▲</button><span></span>
+    <button data-dir="left" aria-label="Left">◀</button>
+    <button class="start" id="start">START</button>
+    <button data-dir="right" aria-label="Right">▶</button>
+    <span></span><button data-dir="down" aria-label="Down">▼</button><span></span>
+  </div>
+  <div class="hint">Arrows / WASD · swipe the screen · P pauses</div>
+</div>
+
+<script>
+(() => {
+  // ---------- Display constants (84x48 mono LCD) ----------
+  const W = 84, H = 48;
+  const CELL = 3, COLS = 27, ROWS = 12;      // playfield grid
+  const OX = 1, OY = 10;                     // playfield origin in LCD pixels
+  const BG = '#c7f0d8', INK = '#43523d';
+
+  const canvas = document.getElementById('screen');
+  const ctx = canvas.getContext('2d');
+
+  // ---------- 3x5 bitmap font ----------
+  const FONT_SRC = {
+    A:'010101111101101', B:'110101110101110', C:'011100100100011', D:'110101101101110',
+    E:'111100110100111', F:'111100110100100', G:'011100101101011', H:'101101111101101',
+    I:'111010010010111', J:'001001001101010', K:'101101110101101', L:'100100100100111',
+    M:'101111111101101', N:'110101101101101', O:'010101101101010', P:'110101110100100',
+    Q:'010101101111011', R:'110101110101101', S:'011100010001110', T:'111010010010010',
+    U:'101101101101111', V:'101101101101010', W:'101101111111101', X:'101101010101101',
+    Y:'101101010010010', Z:'111001010100111',
+    0:'111101101101111', 1:'010110010010111', 2:'110001010100111', 3:'110001010001110',
+    4:'101101111001001', 5:'111100110001110', 6:'011100111101111', 7:'111001010010010',
+    8:'111101111101111', 9:'111101111001110', '-':'000000111000000', ' ':'000000000000000',
+  };
+
+  function rect(x, y, w, h) { ctx.fillRect(x, y, w, h); }
+
+  function textWidth(str, s = 1) { return str.length * 4 * s - s; }
+
+  function text(str, x, y, s = 1) {
+    for (const ch of str) {
+      const bits = FONT_SRC[ch] || FONT_SRC[' '];
+      for (let i = 0; i < 15; i++) {
+        if (bits[i] === '1') rect(x + (i % 3) * s, y + Math.floor(i / 3) * s, s, s);
+      }
+      x += 4 * s;
+    }
+  }
+
+  const centered = (str, y, s = 1) => text(str, Math.round((W - textWidth(str, s)) / 2), y, s);
+
+  // ---------- Sound (tiny square-wave beeps) ----------
+  let audio = null;
+  function beep(freq, dur = 0.06) {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audio.createOscillator(), gain = audio.createGain();
+      osc.type = 'square'; osc.frequency.value = freq;
+      gain.gain.value = 0.04;
+      osc.connect(gain).connect(audio.destination);
+      osc.start(); osc.stop(audio.currentTime + dur);
+    } catch (e) { /* audio unavailable: play silently */ }
+  }
+
+  // ---------- Game state ----------
+  const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  const BONUS_EVERY = 5, BONUS_TICKS = 36;
+
+  let mode = 'title';                        // title | play | pause | over
+  let snake, dir, queue, food, bonus, score, eaten, grow, tickMs, acc = 0, last = 0;
+  let hiScore = 0;
+  try { hiScore = +localStorage.getItem('snake-hi') || 0; } catch (e) {}
+
+  function newGame() {
+    snake = [{ x: 8, y: 6 }, { x: 7, y: 6 }, { x: 6, y: 6 }, { x: 5, y: 6 }];
+    dir = 'right'; queue = []; bonus = null;
+    score = 0; eaten = 0; grow = 0; tickMs = 150;
+    food = spawn();
+    mode = 'play';
+  }
+
+  function spawn() {
+    let p;
+    do { p = { x: rnd(COLS), y: rnd(ROWS) }; }
+    while (snake.some(s => s.x === p.x && s.y === p.y) || (bonus && bonus.x === p.x && bonus.y === p.y) || (food && food.x === p.x && food.y === p.y));
+    return p;
+  }
+  const rnd = n => Math.floor(Math.random() * n);
+
+  function turn(name) {
+    if (mode !== 'play') return;
+    const last = queue.length ? queue[queue.length - 1] : dir;
+    const [lx, ly] = DIRS[last], [nx, ny] = DIRS[name];
+    if (lx + nx === 0 && ly + ny === 0) return;      // no reversing / no duplicate
+    if (name !== last && queue.length < 2) queue.push(name);
+  }
+
+  function step() {
+    if (queue.length) dir = queue.shift();
+    const [dx, dy] = DIRS[dir];
+    const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+    // Tail cell frees up this tick unless we're growing
+    const body = grow > 0 ? snake : snake.slice(0, -1);
+    if (head.x < 0 || head.y < 0 || head.x >= COLS || head.y >= ROWS || body.some(s => s.x === head.x && s.y === head.y)) {
+      return gameOver();
+    }
+    snake.unshift(head);
+
+    if (head.x === food.x && head.y === food.y) {
+      score += 7; eaten++; grow += 1; beep(880);
+      tickMs = Math.max(65, tickMs - 3);
+      food = spawn();
+      if (eaten % BONUS_EVERY === 0) bonus = { ...spawn(), ttl: BONUS_TICKS };
+    } else if (bonus && head.x === bonus.x && head.y === bonus.y) {
+      score += 10 + bonus.ttl; grow += 1; bonus = null; beep(1320, 0.12);
+    }
+
+    if (grow > 0) grow--; else snake.pop();
+    if (bonus && --bonus.ttl <= 0) bonus = null;
+  }
+
+  function gameOver() {
+    mode = 'over'; beep(110, 0.35);
+    if (score > hiScore) {
+      hiScore = score;
+      try { localStorage.setItem('snake-hi', hiScore); } catch (e) {}
+    }
+  }
+
+  function startOrPause() {
+    if (mode === 'title' || mode === 'over') newGame();
+    else if (mode === 'play') mode = 'pause';
+    else if (mode === 'pause') mode = 'play';
+  }
+
+  // ---------- Rendering ----------
+  const cell = (cx, cy) => [OX + cx * CELL, OY + cy * CELL];
+
+  function drawSnake(blink) {
+    snake.forEach((s, i) => {
+      const [x, y] = cell(s.x, s.y);
+      // Body segments are 3x3 with a hollow centre; head is solid; tail is solid too
+      rect(x, y, CELL, CELL);
+      if (i > 0 && i < snake.length - 1) { ctx.fillStyle = BG; rect(x + 1, y + 1, 1, 1); ctx.fillStyle = INK; }
+    });
+  }
+
+  function drawFood(blink) {
+    if (blink) return;
+    const [x, y] = cell(food.x, food.y);
+    rect(x + 1, y, 1, CELL); rect(x, y + 1, CELL, 1);       // plus shape
+  }
+
+  function drawBonus(blink) {
+    if (!bonus) return;
+    const [x, y] = cell(bonus.x, bonus.y);
+    if (!blink) { rect(x, y, CELL, CELL); ctx.fillStyle = BG; rect(x + 1, y + 1, 1, 1); ctx.fillStyle = INK; }
+    // Time-left bar in the header
+    rect(46, 3, Math.ceil(bonus.ttl / BONUS_TICKS * 36), 2);
+  }
+
+  function drawField() {
+    ctx.strokeStyle = INK; ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, OY - 0.5, W - 1, ROWS * CELL + 1);
+  }
+
+  function draw(t) {
+    ctx.fillStyle = BG; rect(0, 0, W, H);
+    ctx.fillStyle = INK;
+    const slow = Math.floor(t / 280) % 2 === 1;
+
+    if (mode === 'title') return drawTitle(slow);
+
+    text(String(score).padStart(4, '0'), 1, 1, 1);
+    if (!bonus) text('HI ' + String(hiScore).padStart(4, '0'), 50, 1, 1);
+    drawField();
+    drawSnake();
+    drawFood(slow && mode === 'play');
+    drawBonus(slow);
+
+    if (mode === 'pause') overlay('PAUSED', slow ? 'PRESS START' : '');
+    if (mode === 'over') overlay('GAME OVER', 'SCORE ' + score, slow ? 'PRESS START' : '');
+  }
+
+  function overlay(...lines) {
+    ctx.fillStyle = BG; rect(10, 14, 64, 8 + lines.length * 7);
+    ctx.fillStyle = INK;
+    ctx.strokeStyle = INK; ctx.strokeRect(10.5, 14.5, 63, 7 + lines.length * 7);
+    lines.forEach((l, i) => centered(l, 18 + i * 7));
+  }
+
+  function drawTitle(slow) {
+    centered('SNAKE', 8, 3);
+    // A little decorative snake chasing a pellet
+    const demo = [[20,24],[23,24],[26,24],[29,24],[32,24],[35,24],[35,27],[38,27],[41,27],[44,27]];
+    demo.forEach(([x, y], i) => { rect(x, y, 3, 3); if (i % 2) { ctx.fillStyle = BG; rect(x + 1, y + 1, 1, 1); ctx.fillStyle = INK; } });
+    rect(51, 27, 1, 3); rect(50, 28, 3, 1);
+    if (slow) centered('PRESS START', 36);
+    centered('HI ' + String(hiScore).padStart(4, '0'), 43);
+  }
+
+  // ---------- Loop ----------
+  function frame(t) {
+    const dt = t - last; last = t;
+    if (mode === 'play') {
+      acc += Math.min(dt, 250);
+      while (acc >= tickMs && mode === 'play') { acc -= tickMs; step(); }
+    }
+    draw(t);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(t => { last = t; frame(t); });
+
+  // ---------- Input ----------
+  const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
+  addEventListener('keydown', e => {
+    const k = KEYS[e.key] || KEYS[e.key.toLowerCase()];
+    if (k) { e.preventDefault(); if (mode === 'title' || mode === 'over') return; turn(k); }
+    else if (e.key === ' ' || e.key === 'Enter' || e.key.toLowerCase() === 'p') { e.preventDefault(); startOrPause(); }
+  });
+  addEventListener('blur', () => { if (mode === 'play') mode = 'pause'; });
+
+  document.getElementById('start').addEventListener('click', startOrPause);
+  document.querySelectorAll('[data-dir]').forEach(b =>
+    b.addEventListener('pointerdown', e => { e.preventDefault(); turn(b.dataset.dir); }));
+
+  // Swipe on the screen to steer; a plain tap starts / pauses
+  let touch = null;
+  const lcd = document.getElementById('lcd');
+  lcd.addEventListener('pointerdown', e => { touch = { x: e.clientX, y: e.clientY }; });
+  lcd.addEventListener('pointerup', e => {
+    if (!touch) return;
+    const dx = e.clientX - touch.x, dy = e.clientY - touch.y; touch = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return startOrPause();
+    turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+  });
+})();
+</script>
+</body>
+</html>
