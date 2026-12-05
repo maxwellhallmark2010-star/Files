@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Hoops</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1029; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  // ---------- Setup ----------
+  const W = 360, H = 640;                       // logical resolution, scaled to fit the window
+  const FLOOR = 585, START = { x: 180, y: 510 };
+  const R = 22, GRAVITY = 0.38, POWER = 0.13, MAX_DRAG = 130, ROUND_SECONDS = 60;
+  const FONT = '"Arial Black", Impact, system-ui, sans-serif';
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  let scale = 1;
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    scale = Math.min(innerWidth / W, innerHeight / H);
+    canvas.style.width = W * scale + 'px';
+    canvas.style.height = H * scale + 'px';
+    canvas.width = Math.round(W * scale * dpr);
+    canvas.height = Math.round(H * scale * dpr);
+    ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  // ---------- Sound ----------
+  let audio = null;
+  function tone(freq, dur, type = 'sine', vol = 0.12, slide = 0) {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      if (slide) o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur);
+    } catch (e) { /* silent */ }
+  }
+
+  // ---------- Pre-rendered arena background ----------
+  const bg = document.createElement('canvas');
+  bg.width = W * 2; bg.height = H * 2;
+  (function paintArena() {
+    const g = bg.getContext('2d'); g.scale(2, 2);
+    const wall = g.createLinearGradient(0, 0, 0, 390);
+    wall.addColorStop(0, '#070b22'); wall.addColorStop(1, '#25326b');
+    g.fillStyle = wall; g.fillRect(0, 0, W, 390);
+
+    // crowd: rows of silhouettes with a few camera flashes
+    for (let row = 0; row < 7; row++) {
+      const y = 290 + row * 14;
+      for (let x = -6 + (row % 2) * 8; x < W + 10; x += 16) {
+        g.fillStyle = `hsl(${rand(215, 260)}, 45%, ${rand(10, 22) + row * 1.5}%)`;
+        g.beginPath(); g.arc(x + rand(-2, 2), y, 7, 0, 7); g.fill();
+        g.fillRect(x - 6, y + 4, 12, 14);
+        if (Math.random() < 0.025) { g.fillStyle = '#fff'; g.fillRect(x, y - 2, 2, 2); }
+      }
+    }
+    // spotlight cones
+    for (const [sx, dir] of [[40, 1], [320, -1]]) {
+      const beam = g.createLinearGradient(sx, 0, sx + dir * 120, 380);
+      beam.addColorStop(0, 'rgba(180,200,255,.28)'); beam.addColorStop(1, 'rgba(180,200,255,0)');
+      g.fillStyle = beam; g.beginPath();
+      g.moveTo(sx - 12, 0); g.lineTo(sx + 12, 0);
+      g.lineTo(sx + dir * 170 + 90, 390); g.lineTo(sx + dir * 170 - 90, 390); g.fill();
+    }
+    // hardwood floor with perspective planks
+    const wood = g.createLinearGradient(0, 380, 0, H);
+    wood.addColorStop(0, '#9a6a3a'); wood.addColorStop(0.5, '#c58a4c'); wood.addColorStop(1, '#8a5628');
+    g.fillStyle = wood; g.fillRect(0, 380, W, H - 380);
+    g.strokeStyle = 'rgba(60,30,10,.22)'; g.lineWidth = 1;
+    for (let i = -14; i <= 14; i++) {
+      g.beginPath(); g.moveTo(180 + i * 6, 380); g.lineTo(180 + i * 70, H); g.stroke();
+    }
+    const gloss = g.createLinearGradient(0, 380, 0, 470);
+    gloss.addColorStop(0, 'rgba(0,0,0,.45)'); gloss.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gloss; g.fillRect(0, 380, W, 90);
+    // court markings
+    g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 3;
+    g.beginPath(); g.ellipse(180, 560, 130, 34, 0, 0, 7); g.stroke();
+    g.beginPath(); g.moveTo(50, 560); g.lineTo(30, 470); g.moveTo(310, 560); g.lineTo(330, 470); g.stroke();
+    g.fillStyle = 'rgba(180,40,40,.55)';
+    g.beginPath(); g.moveTo(110, 395); g.lineTo(250, 395); g.lineTo(290, 470); g.lineTo(70, 470); g.fill();
+    // edge vignette
+    const vig = g.createRadialGradient(W / 2, H / 2, 200, W / 2, H / 2, 460);
+    vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,.5)');
+    g.fillStyle = vig; g.fillRect(0, 0, W, H);
+  })();
+
+  // ---------- Game state ----------
+  const hoop = { x: 180, y: 200, half: 38, baseX: 180 };
+  let mode = 'title';                           // title | play | over
+  let ball, aim, score = 0, streak = 0, bestStreak = 0, timeLeft = ROUND_SECONDS, best = 0, clock = 0, lockUntil = 0;
+  let particles = [], popups = [], netSway = 0, shake = 0;
+  try { best = +localStorage.getItem('hoops-best') || 0; } catch (e) {}
+
+  const depthScale = y => clamp(0.58 + 0.42 * (y - hoop.y) / (START.y - hoop.y), 0.55, 1.05);
+
+  function resetBall() {
+    ball = { x: START.x, y: START.y, vx: 0, vy: 0, rot: 0, state: 'idle', scored: false, rim: false, landed: false, timer: 0 };
+  }
+
+  function startGame() {
+    score = 0; streak = 0; bestStreak = 0; timeLeft = ROUND_SECONDS;
+    particles = []; popups = []; hoop.baseX = 180;
+    resetBall(); mode = 'play';
+  }
+
+  function endGame() {
+    mode = 'over'; lockUntil = performance.now() + 700;
+    if (score > best) { best = score; try { localStorage.setItem('hoops-best', best); } catch (e) {} }
+    tone(300, 0.5, 'sawtooth', 0.1, 0.4);
+  }
+
+  // ---------- Shooting ----------
+  function shotVector() {
+    let dx = aim.sx - aim.cx, dy = aim.sy - aim.cy;
+    const len = Math.hypot(dx, dy);
+    if (len > MAX_DRAG) { dx *= MAX_DRAG / len; dy *= MAX_DRAG / len; }
+    return { vx: dx * POWER, vy: dy * POWER, power: Math.min(len, MAX_DRAG) / MAX_DRAG };
+  }
+
+  function release() {
+    const s = shotVector(); aim = null;
+    if (s.vy > -4) return;                      // too weak or pulled the wrong way
+    Object.assign(ball, { state: 'fly', vx: s.vx, vy: s.vy, spin: s.vx * 0.03 });
+    tone(220, 0.15, 'triangle', 0.1, 2.2);
+  }
+
+  // ---------- Physics ----------
+  function step(dt) {
+    clock += dt;
+    if (mode === 'play') timeLeft = Math.max(0, timeLeft - dt);
+
+    // the hoop starts sliding once you're on a roll
+    const amp = Math.min(75, Math.max(0, score - 5) * 8);
+    hoop.x = hoop.baseX + amp * Math.sin(clock * (1.2 + amp / 60));
+
+    netSway *= 0.96; shake *= 0.85;
+    particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.life -= dt; });
+    particles = particles.filter(p => p.life > 0);
+    popups.forEach(p => { p.y -= 0.6; p.life -= dt; });
+    popups = popups.filter(p => p.life > 0);
+
+    if (mode !== 'play') return;
+    if (ball.state === 'idle') { if (timeLeft <= 0) endGame(); return; }
+
+    const prevY = ball.y;
+    ball.vy += GRAVITY; ball.x += ball.vx; ball.y += ball.vy; ball.rot += ball.spin;
+    const s = depthScale(ball.y), r = R * s;
+
+    // rim ends bounce the ball
+    for (const ex of [hoop.x - hoop.half, hoop.x + hoop.half]) {
+      const dx = ball.x - ex, dy = ball.y - hoop.y, d = Math.hypot(dx, dy), min = r + 4;
+      if (d > 0 && d < min) {
+        const nx = dx / d, ny = dy / d, dot = ball.vx * nx + ball.vy * ny;
+        ball.x = ex + nx * min; ball.y = hoop.y + ny * min;
+        if (dot < 0) { ball.vx -= 1.6 * dot * nx; ball.vy -= 1.6 * dot * ny; }
+        ball.spin = -ball.spin * 0.7 + nx * 0.1;
+        if (!ball.rim) tone(160, 0.12, 'square', 0.1, 0.6);
+        ball.rim = true;
+      }
+    }
+
+    // a basket: falling downward across the rim line, inside the rim
+    if (!ball.scored && prevY < hoop.y && ball.y >= hoop.y && ball.vy > 0 && Math.abs(ball.x - hoop.x) < hoop.half - 5) {
+      scoreBasket();
+    }
+
+    // walls and floor
+    if (ball.x < r) { ball.x = r; ball.vx *= -0.6; }
+    if (ball.x > W - r) { ball.x = W - r; ball.vx *= -0.6; }
+    if (ball.y > FLOOR - 24 * s && ball.vy > 0) {
+      ball.y = FLOOR - 24 * s; ball.vy *= -0.55; ball.vx *= 0.8;
+      if (Math.abs(ball.vy) < 1.5) ball.vy = 0;
+      if (!ball.landed) { ball.landed = true; ball.timer = 0.9; }
+      tone(90, 0.08, 'sine', 0.12);
+    }
+    if (ball.landed && (ball.timer -= dt) <= 0) {
+      if (!ball.scored) streak = 0;
+      if (timeLeft <= 0) endGame(); else resetBall();
+    }
+  }
+
+  function scoreBasket() {
+    ball.scored = true; streak++; bestStreak = Math.max(bestStreak, streak);
+    const swish = !ball.rim;
+    const pts = (swish ? 3 : 2) + Math.min(streak - 1, 3);
+    score += pts; netSway = 14; shake = swish ? 2 : 4;
+    ball.vx *= 0.35; ball.vy *= 0.8;
+    popups.push({ text: swish ? 'SWISH! +' + pts : '+' + pts, x: hoop.x, y: hoop.y - 60, life: 1.1, big: swish });
+    const colors = ['#ffcf3f', '#ff6a3d', '#4fd1ff', '#ffffff', '#7dff9a'];
+    for (let i = 0; i < 28; i++) {
+      particles.push({ x: hoop.x, y: hoop.y + 10, vx: rand(-3.5, 3.5), vy: rand(-6, -1), life: rand(0.6, 1.2), c: colors[i % 5] });
+    }
+    tone(660, 0.12, 'triangle', 0.14); setTimeout(() => tone(990, 0.2, 'triangle', 0.14), 90);
+  }
+
+  // ---------- Drawing ----------
+  function drawBackboard() {
+    const { x, y } = hoop;
+    ctx.fillStyle = '#5b6683'; ctx.fillRect(x - 6, y - 8, 12, 14);                 // bracket
+    const glass = ctx.createLinearGradient(x - 66, y - 106, x + 66, y - 6);
+    glass.addColorStop(0, 'rgba(255,255,255,.95)'); glass.addColorStop(1, 'rgba(190,210,245,.8)');
+    ctx.fillStyle = glass; ctx.beginPath(); ctx.roundRect(x - 66, y - 106, 132, 98, 6); ctx.fill();
+    ctx.strokeStyle = '#d63a3a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(x - 66, y - 106, 132, 98, 6); ctx.stroke();
+    ctx.strokeRect(x - 26, y - 44, 52, 36);
+  }
+
+  function drawRimBack() {
+    ctx.strokeStyle = '#a3320f'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.ellipse(hoop.x, hoop.y, hoop.half, 9, 0, Math.PI, Math.PI * 2); ctx.stroke();
+  }
+
+  function drawNetAndRimFront() {
+    const rows = 5, cols = 8, depth = 56, sway = netSway * Math.sin(clock * 20);
+    const pt = (r, c) => {
+      const f = r / rows, top = hoop.x - hoop.half + 2 * hoop.half * (c / cols);
+      const bottom = hoop.x - hoop.half * 0.55 + 1.1 * hoop.half * (c / cols);
+      return [top + (bottom - top) * f + sway * f * f, hoop.y + 4 + depth * f];
+    };
+    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      ctx.moveTo(...pt(r, c)); ctx.lineTo(...pt(r + 1, c + 1));
+      ctx.moveTo(...pt(r, c + 1)); ctx.lineTo(...pt(r + 1, c));
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#ff5a1f'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.ellipse(hoop.x, hoop.y, hoop.half, 9, 0, 0, Math.PI); ctx.stroke();
+    ctx.fillStyle = '#ff7b3a';
+    for (const ex of [-1, 1]) { ctx.beginPath(); ctx.arc(hoop.x + ex * hoop.half, hoop.y, 3.5, 0, 7); ctx.fill(); }
+  }
+
+  function drawBall() {
+    const s = depthScale(ball.y), r = R * s;
+    const air = clamp((FLOOR - ball.y) / 400, 0, 1);
+    ctx.fillStyle = `rgba(0,0,0,${0.35 - air * 0.2})`;
+    ctx.beginPath(); ctx.ellipse(ball.x, FLOOR + 6, r * (1 - air * 0.3), r * 0.3, 0, 0, 7); ctx.fill();
+
+    ctx.save(); ctx.translate(ball.x, ball.y); ctx.rotate(ball.rot);
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.clip();
+    const body = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r);
+    body.addColorStop(0, '#ffb067'); body.addColorStop(0.6, '#e8661c'); body.addColorStop(1, '#a8400c');
+    ctx.fillStyle = body; ctx.fillRect(-r, -r, r * 2, r * 2);
+    ctx.strokeStyle = '#3a1604'; ctx.lineWidth = Math.max(1.2, r * 0.09);
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.moveTo(-r, 0); ctx.lineTo(r, 0);
+    ctx.arc(-r * 1.45, 0, r * 1.05, -0.9, 0.9); ctx.moveTo(r * 0.4, 0);
+    ctx.arc(r * 1.45, 0, r * 1.05, Math.PI - 0.9, Math.PI + 0.9);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawAim() {
+    const s = shotVector(), ghost = { x: START.x, y: START.y, vx: s.vx, vy: s.vy };
+    for (let i = 0; i < 18; i++) {
+      for (let k = 0; k < 2; k++) { ghost.vy += GRAVITY; ghost.x += ghost.vx; ghost.y += ghost.vy; }
+      ctx.fillStyle = `rgba(255,255,255,${0.85 - i * 0.045})`;
+      ctx.beginPath(); ctx.arc(ghost.x, ghost.y, 4 - i * 0.12, 0, 7); ctx.fill();
+    }
+    ctx.strokeStyle = `hsl(${120 - s.power * 120}, 90%, 60%)`; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(START.x, START.y, R + 10, -Math.PI / 2, -Math.PI / 2 + s.power * Math.PI * 2); ctx.stroke();
+  }
+
+  function text(str, x, y, size, color = '#fff', align = 'center', stroke = '#000a') {
+    ctx.font = `italic 900 ${size}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.16; ctx.strokeStyle = stroke;
+    ctx.strokeText(str, x, y); ctx.fillStyle = color; ctx.fillText(str, x, y);
+  }
+
+  function drawHud() {
+    text(String(score), 20, 44, 46, '#fff', 'left');
+    text('BEST ' + best, 20, 80, 14, '#ffd36b', 'left');
+    const sec = Math.ceil(timeLeft);
+    text(`${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, W - 20, 44, 34, timeLeft <= 10 ? '#ff5a4f' : '#fff', 'right');
+    if (streak >= 2) text(`${streak} IN A ROW`, W - 20, 78, 14, '#7dff9a', 'right');
+  }
+
+  function drawOverlay() {
+    ctx.fillStyle = 'rgba(5,8,25,.72)'; ctx.fillRect(0, 0, W, H);
+    const blink = Math.floor(clock * 2) % 2 === 0;
+    if (mode === 'title') {
+      text('HOOPS', W / 2, 200, 78, '#ffb347');
+      text('ARCADE SHOOTOUT', W / 2, 252, 18, '#fff');
+      text('Pull back and release to shoot', W / 2, 340, 15, '#cfd8ff');
+      text('Swish for bonus points', W / 2, 364, 15, '#cfd8ff');
+      text('60 seconds. Keep the streak alive.', W / 2, 388, 15, '#cfd8ff');
+    } else {
+      text("TIME'S UP", W / 2, 180, 52, '#ff7b5a');
+      text(String(score), W / 2, 270, 90, '#fff');
+      text(score >= best && score > 0 ? 'NEW BEST!' : 'BEST ' + best, W / 2, 335, 20, '#ffd36b');
+      text('Longest streak: ' + bestStreak, W / 2, 372, 15, '#cfd8ff');
+    }
+    if (blink) text(mode === 'title' ? 'TAP TO PLAY' : 'TAP TO PLAY AGAIN', W / 2, 470, 24, '#7dff9a');
+  }
+
+  function draw() {
+    ctx.save();
+    if (shake > 0.2) ctx.translate(rand(-shake, shake), rand(-shake, shake));
+    ctx.drawImage(bg, 0, 0, W, H);
+
+    drawBackboard();
+    drawRimBack();
+    const ballInFront = ball.state === 'idle' || ball.vy < 0 || ball.y > hoop.y + 85;
+    if (!ballInFront) drawBall();
+    drawNetAndRimFront();
+    if (ballInFront) drawBall();
+    if (aim) drawAim();
+
+    for (const p of particles) {
+      ctx.globalAlpha = clamp(p.life * 2, 0, 1); ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 5, 5);
+    }
+    ctx.globalAlpha = 1;
+    for (const p of popups) {
+      ctx.globalAlpha = clamp(p.life * 2, 0, 1);
+      text(p.text, p.x, p.y, p.big ? 30 : 24, p.big ? '#ffd36b' : '#fff');
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    if (mode !== 'title') drawHud();
+    if (mode !== 'play') drawOverlay();
+  }
+
+  // ---------- Loop ----------
+  let last = 0, acc = 0;
+  resetBall();
+  function frame(t) {
+    acc += Math.min((t - last) / 1000, 0.1); last = t;
+    while (acc >= 1 / 60) { step(1 / 60); acc -= 1 / 60; }
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(t => { last = t; frame(t); });
+
+  // ---------- Input ----------
+  function pos(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
+  }
+  canvas.addEventListener('pointerdown', e => {
+    const p = pos(e);
+    if (mode !== 'play') { if (performance.now() > lockUntil) startGame(); return; }
+    if (ball.state !== 'idle') return;
+    canvas.setPointerCapture(e.pointerId);
+    aim = { sx: p.x, sy: p.y, cx: p.x, cy: p.y };
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!aim) return;
+    const p = pos(e); aim.cx = p.x; aim.cy = p.y;
+  });
+  const up = () => { if (aim) release(); };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', () => { aim = null; });
+})();
+</script>
+</body>
+</html>
