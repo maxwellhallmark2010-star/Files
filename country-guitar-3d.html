@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Country Guitar 3D</title>
+<meta name="claude:search" content="An interactive 3D model of a country-style acoustic dreadnought guitar with a sunburst top, tortoise pickguard and six strings. Drag to rotate, scroll to zoom, and switch between sunburst, natural and black finishes. Also called an acoustic guitar 3D viewer.">
+<style>
+  html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 40%,#4a3322,#150e09);font-family:system-ui,sans-serif;color:#f2e3c9;overflow:hidden}
+  canvas{display:block}
+  #ui{position:absolute;left:0;right:0;bottom:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 10px}
+  button{background:#2b1d12cc;color:#f2e3c9;border:1px solid #8a6a46;border-radius:8px;padding:8px 14px;font-size:14px;cursor:pointer}
+  button.on,button:hover{background:#8a6a46;color:#fff}
+  #title{position:absolute;top:14px;left:0;right:0;text-align:center;font-size:18px;letter-spacing:.12em;text-transform:uppercase;opacity:.85;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="title">Country Dreadnought</div>
+<div id="ui">
+  <button data-f="sunburst" class="on">Sunburst</button>
+  <button data-f="natural">Natural</button>
+  <button data-f="black">Black</button>
+  <button id="spin" class="on">Auto-rotate</button>
+  <button id="front">Front</button>
+  <button id="side">Side</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(4, 1, 11);
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.6, 0);
+controls.enableDamping = true;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.5;
+
+scene.add(new THREE.HemisphereLight(0xfff0dd, 0x2a1a10, 0.9));
+const key = new THREE.DirectionalLight(0xffffff, 0.9); key.position.set(4, 6, 8); scene.add(key);
+const rim = new THREE.DirectionalLight(0xffc88a, 0.5); rim.position.set(-6, 2, -6); scene.add(rim);
+
+const guitar = new THREE.Group();
+scene.add(guitar);
+
+// ---------- body outline (half-width, y) mirrored ----------
+const half = [[0,0.3],[0.55,0.25],[0.75,-0.1],[0.85,-0.55],[0.78,-0.95],[0.95,-1.4],[1.25,-1.9],[1.3,-2.5],[0.9,-3.0],[0,-3.1]];
+const right = new THREE.CatmullRomCurve3(half.map(p=>new THREE.Vector3(p[0],p[1],0))).getPoints(60);
+const pts = right.map(p=>new THREE.Vector2(p.x,p.y));
+const left = right.slice(1,-1).reverse().map(p=>new THREE.Vector2(-p.x,p.y));
+const outline = pts.concat(left);
+function bodyShape(){ return new THREE.Shape(outline.map(p=>p.clone())); }
+function mapUV(geo){ // planar UV so a canvas texture paints the face
+  const p = geo.attributes.position, uv = new Float32Array(p.count*2);
+  for(let i=0;i<p.count;i++){ uv[2*i]=(p.getX(i)+1.5)/3; uv[2*i+1]=(p.getY(i)+3.2)/3.6; }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv,2));
+}
+
+// ---------- finishes ----------
+const finishes = {
+  sunburst:{c:['#e8a84a','#c97a28','#3a1606'], back:0x5a2c12, wood:0x4a2410},
+  natural: {c:['#f0d29a','#e2b872','#b98a4c'], back:0xb8814a, wood:0x8a5a30},
+  black:   {c:['#2a2a2c','#161617','#050505'], back:0x0e0e0f, wood:0x1a1a1b}
+};
+function makeTex(c){
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512;
+  const g = cv.getContext('2d');
+  const grad = g.createRadialGradient(256,300,20,256,300,330);
+  grad.addColorStop(0,c[0]); grad.addColorStop(0.45,c[1]); grad.addColorStop(1,c[2]);
+  g.fillStyle = grad; g.fillRect(0,0,512,512);
+  g.globalAlpha = 0.07; // subtle grain
+  for(let i=0;i<260;i++){ g.fillStyle = i%2?'#000':'#fff'; g.fillRect(Math.random()*512,0,1+Math.random()*2,512); }
+  return new THREE.CanvasTexture(cv);
+}
+const topMat = new THREE.MeshStandardMaterial({roughness:0.35, metalness:0.05});
+const bodyMat = new THREE.MeshStandardMaterial({roughness:0.45});
+const woodMat = new THREE.MeshStandardMaterial({roughness:0.6});
+function setFinish(name){
+  const f = finishes[name];
+  topMat.map = makeTex(f.c); topMat.needsUpdate = true;
+  bodyMat.color.setHex(f.back);
+  woodMat.color.setHex(f.wood);
+}
+
+// ---------- body (sides + back) ----------
+const bodyGeo = new THREE.ExtrudeGeometry(bodyShape(), {depth:0.6, bevelEnabled:true, bevelSize:0.03, bevelThickness:0.04, bevelSegments:3, curveSegments:1});
+bodyGeo.translate(0,0,-0.3);
+guitar.add(new THREE.Mesh(bodyGeo, bodyMat));
+
+// ---------- top plate with soundhole ----------
+const topShape = bodyShape();
+const hole = new THREE.Path(); hole.absarc(0,-1.2,0.32,0,Math.PI*2,true);
+topShape.holes.push(hole);
+const topGeo = new THREE.ExtrudeGeometry(topShape, {depth:0.04, bevelEnabled:false, curveSegments:1});
+mapUV(topGeo);
+const top = new THREE.Mesh(topGeo, topMat); top.position.z = 0.33; guitar.add(top);
+// dark interior seen through hole
+const inside = new THREE.Mesh(new THREE.CircleGeometry(0.34,40), new THREE.MeshBasicMaterial({color:0x050302}));
+inside.position.set(0,-1.2,0.32); guitar.add(inside);
+// rosette rings
+[[0.33,0.4,0x111111],[0.4,0.43,0xf3e6c8],[0.43,0.47,0x111111]].forEach(([a,b,col])=>{
+  const r = new THREE.Mesh(new THREE.RingGeometry(a,b,64), new THREE.MeshStandardMaterial({color:col,roughness:0.5}));
+  r.position.set(0,-1.2,0.374); guitar.add(r);
+});
+// binding around the top edge
+const bind = new THREE.Mesh(new THREE.ExtrudeGeometry(bodyShape(), {depth:0.005,bevelEnabled:false,curveSegments:1}), new THREE.MeshStandardMaterial({color:0xf3e6c8,roughness:0.5}));
+bind.scale.set(1.012,1.008,1); bind.position.set(0,0,0.325); guitar.add(bind);
+
+// ---------- pickguard ----------
+const pg = new THREE.Shape();
+pg.moveTo(0.46,-0.8); pg.quadraticCurveTo(0.98,-0.9,0.98,-1.5); pg.quadraticCurveTo(0.9,-2.0,0.5,-1.85); pg.quadraticCurveTo(0.74,-1.3,0.46,-0.8);
+const pgMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(pg,{depth:0.012,bevelEnabled:false}), new THREE.MeshStandardMaterial({color:0x2a1408,roughness:0.2,metalness:0.1}));
+pgMesh.position.z = 0.373; guitar.add(pgMesh);
+
+// ---------- neck, fretboard, headstock ----------
+const neck = new THREE.Mesh(new THREE.BoxGeometry(0.22,3.4,0.16), woodMat); neck.position.set(0,1.5,0.2); guitar.add(neck);
+const fbMat = new THREE.MeshStandardMaterial({color:0x1e1109,roughness:0.55});
+const fbLen = 3.7, fbTop = 3.1;
+const fb = new THREE.Mesh(new THREE.BoxGeometry(0.27,fbLen,0.04), fbMat); fb.position.set(0,fbTop-fbLen/2,0.37); guitar.add(fb);
+const head = new THREE.Mesh(new THREE.BoxGeometry(0.52,1.0,0.1), new THREE.MeshStandardMaterial({color:0x1e1109,roughness:0.4}));
+head.position.set(0,3.7,0.17); head.rotation.x = -0.08; guitar.add(head);
+const nut = new THREE.Mesh(new THREE.BoxGeometry(0.27,0.04,0.05), new THREE.MeshStandardMaterial({color:0xf3e6c8})); nut.position.set(0,3.1,0.4); guitar.add(nut);
+
+// frets + dot inlays
+const L = 5.3, fretMat = new THREE.MeshStandardMaterial({color:0xd9d9d9,metalness:0.9,roughness:0.25});
+const dotMat = new THREE.MeshStandardMaterial({color:0xf3e6c8});
+for(let n=1;n<=19;n++){
+  const y = 3.1 - L*(1-Math.pow(2,-n/12));
+  const f = new THREE.Mesh(new THREE.BoxGeometry(0.28,0.015,0.012), fretMat); f.position.set(0,y,0.395); guitar.add(f);
+  if([3,5,7,9,15,17,19].includes(n)){
+    const yPrev = 3.1 - L*(1-Math.pow(2,-(n-1)/12));
+    const d = new THREE.Mesh(new THREE.CircleGeometry(0.032,16), dotMat); d.position.set(0,(y+yPrev)/2,0.392); guitar.add(d);
+  }
+  if(n===12){ [-0.05,0.05].forEach(dx=>{ const yPrev=3.1-L*(1-Math.pow(2,-11/12));
+    const d=new THREE.Mesh(new THREE.CircleGeometry(0.032,16),dotMat); d.position.set(dx*2,(y+yPrev)/2,0.392); guitar.add(d); }); }
+}
+
+// ---------- bridge, saddle, pins ----------
+const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.95,0.26,0.05), new THREE.MeshStandardMaterial({color:0x1e1109,roughness:0.5}));
+bridge.position.set(0,-2.25,0.395); guitar.add(bridge);
+const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.8,0.03,0.05), new THREE.MeshStandardMaterial({color:0xf3e6c8}));
+saddle.position.set(0,-2.2,0.425); guitar.add(saddle);
+for(let i=0;i<6;i++){
+  const p = new THREE.Mesh(new THREE.SphereGeometry(0.028,12,12), new THREE.MeshStandardMaterial({color:0xf3e6c8}));
+  p.position.set(-0.17+i*0.068,-2.3,0.425); guitar.add(p);
+}
+
+// ---------- strings ----------
+function seg(a,b,r,mat){
+  const d = new THREE.Vector3().subVectors(b,a), len = d.length();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,6), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize());
+  return m;
+}
+const steel = new THREE.MeshStandardMaterial({color:0xcfcfcf,metalness:0.9,roughness:0.3});
+const bronze = new THREE.MeshStandardMaterial({color:0xb08a4a,metalness:0.8,roughness:0.4});
+for(let i=0;i<6;i++){
+  const r = [0.016,0.014,0.012,0.008,0.006,0.005][i];
+  const a = new THREE.Vector3(-0.1+i*0.04,3.1,0.405), b = new THREE.Vector3(-0.17+i*0.068,-2.2,0.435);
+  const head_ = new THREE.Vector3(-0.1+i*0.04,3.1,0.405);
+  guitar.add(seg(a,b,r,i<3?bronze:steel));
+  // run to tuning post
+  const post = new THREE.Vector3(i<3?-0.13:0.13, 3.35+(i%3)*0.3, 0.26);
+  guitar.add(seg(head_,post,r,i<3?bronze:steel));
+}
+
+// ---------- tuners ----------
+const chrome = new THREE.MeshStandardMaterial({color:0xe0e0e0,metalness:1,roughness:0.2});
+for(let i=0;i<6;i++){
+  const side = i<3?-1:1, y = 3.35+(i%3)*0.3;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.14,12), chrome);
+  post.rotation.x = Math.PI/2; post.position.set(side*0.13,y,0.24); guitar.add(post);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.015,0.2,8), chrome);
+  shaft.rotation.z = Math.PI/2; shaft.position.set(side*0.34,y,0.13); guitar.add(shaft);
+  const knob = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.14,0.04), new THREE.MeshStandardMaterial({color:0xf3e6c8,roughness:0.4}));
+  knob.position.set(side*0.47,y,0.13); guitar.add(knob);
+}
+
+// strap button at the bottom
+const sb = new THREE.Mesh(new THREE.SphereGeometry(0.05,12,12), chrome); sb.position.set(0,-3.12,0); guitar.add(sb);
+
+// ---------- floor ----------
+const floor = new THREE.Mesh(new THREE.CircleGeometry(4,64), new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.25}));
+floor.rotation.x = -Math.PI/2; floor.position.y = -3.3; scene.add(floor);
+
+// ---------- UI ----------
+setFinish('sunburst');
+document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-f]').forEach(x=>x.classList.remove('on')); b.classList.add('on'); setFinish(b.dataset.f);
+});
+const spin = document.getElementById('spin');
+spin.onclick=()=>{ controls.autoRotate=!controls.autoRotate; spin.classList.toggle('on',controls.autoRotate); };
+function view(x,z){ camera.position.set(x,1,z); controls.autoRotate=false; spin.classList.remove('on'); }
+document.getElementById('front').onclick=()=>view(0,12);
+document.getElementById('side').onclick=()=>view(12,0);
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+(function loop(){ requestAnimationFrame(loop); controls.update(); renderer.render(scene,camera); })();
+</script>
+</body>
+</html>
