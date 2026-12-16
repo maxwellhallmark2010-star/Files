@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heavy-Duty Truck Diesel Engine 3D</title>
+<meta name="claude:search" content="An interactive, running 3D model of a heavy-duty inline-six turbo diesel truck engine. Drag to orbit, then use the sliders to change RPM, see through the block to the crankshaft, pistons, rods and valvetrain, or explode the engine into parts. Toggle part labels and layers. Also called a semi truck engine or diesel engine 3D viewer.">
+<style>
+  html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 35%,#34393f,#0d0f11);font-family:system-ui,sans-serif;color:#e6e9ee;overflow:hidden}
+  canvas{display:block}
+  #hud{position:absolute;left:14px;top:12px;pointer-events:none;max-width:60vw}
+  #hud h1{margin:0;font-size:18px;letter-spacing:.08em;text-transform:uppercase}
+  #hud p{margin:4px 0 0;font-size:12px;opacity:.7;line-height:1.4}
+  #bar{position:absolute;left:0;right:0;bottom:10px;display:flex;gap:14px;justify-content:center;flex-wrap:wrap;padding:0 10px;align-items:center}
+  .ctl{background:#14181ccc;border:1px solid #4a525c;border-radius:8px;padding:6px 12px;font-size:12px;display:flex;flex-direction:column;gap:2px}
+  .ctl input{width:150px}
+  button{background:#14181ccc;color:#e6e9ee;border:1px solid #4a525c;border-radius:8px;padding:9px 14px;font-size:13px;cursor:pointer}
+  button.on,button:hover{background:#c43a22;border-color:#c43a22;color:#fff}
+  #layers{position:absolute;right:12px;top:12px;background:#14181ccc;border:1px solid #4a525c;border-radius:8px;padding:8px 12px;font-size:12px;max-height:60vh;overflow:auto}
+  #layers b{display:block;margin-bottom:4px;letter-spacing:.08em;text-transform:uppercase;font-size:11px;opacity:.7}
+  #layers label{display:block;padding:1px 0;cursor:pointer;white-space:nowrap}
+  .lab{position:absolute;transform:translate(-50%,-130%);font-size:11px;background:#000b;border:1px solid #ffffff55;padding:1px 7px;border-radius:9px;white-space:nowrap;pointer-events:none;display:none}
+  .lab::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:10px;background:#fff8}
+</style>
+</head>
+<body>
+<div id="hud"><h1>Heavy-Duty Inline-6 Turbo Diesel</h1>
+<p>Firing order 1-5-3-6-2-4 · 24 valves · common-rail injection · slow-motion ×0.04<br>Drag to orbit · scroll to zoom · right-drag to pan</p></div>
+<div id="layers"><b>Layers</b></div>
+<div id="bar">
+  <button id="run" class="on">Running</button>
+  <div class="ctl">RPM <input id="rpm" type="range" min="0" max="2400" value="700"></div>
+  <div class="ctl">See-through <input id="cut" type="range" min="0" max="100" value="75"></div>
+  <div class="ctl">Explode <input id="exp" type="range" min="0" max="100" value="0"></div>
+  <button id="lbl">Labels</button>
+  <button id="spin">Auto-rotate</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+const T = THREE, PI = Math.PI;
+const R = 0.45, LR = 1.5;                 // crank throw radius, rod length
+const xs = [0,1,2,3,4,5].map(i => i - 2.5);   // cylinder x positions
+const FIRE = [0, 480, 240, 600, 120, 360].map(d => d * PI / 180); // firing angle of cylinders 1..6
+
+const scene = new T.Scene();
+const camera = new T.PerspectiveCamera(38, innerWidth/innerHeight, 0.1, 200);
+camera.position.set(9, 6, 12);
+const renderer = new T.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const controls = new T.OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.4, 0); controls.enableDamping = true;
+scene.add(new T.HemisphereLight(0xffffff, 0x2a2e33, 0.85));
+const k1 = new T.DirectionalLight(0xffffff, 0.9); k1.position.set(6, 10, 8); scene.add(k1);
+const k2 = new T.DirectionalLight(0xaac4ff, 0.45); k2.position.set(-8, 4, -6); scene.add(k2);
+const grid = new T.GridHelper(24, 24, 0x555b63, 0x2c3036); grid.position.y = -2.6; scene.add(grid);
+
+// ---------- helpers ----------
+const mat = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({color:c, roughness:.55, metalness:.3}, o));
+const shell = [];                                   // materials affected by the see-through slider
+const shellMat = (c, o = {}) => { const m = mat(c, Object.assign({roughness:.7, metalness:.15}, o)); shell.push(m); return m; };
+const add = (p, geo, m, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); p.add(o); return o; };
+const box = (p, w, h, d, m, x, y, z) => add(p, new T.BoxGeometry(w, h, d), m, x, y, z);
+const cyl = (r, h, r2 = r, seg = 28) => new T.CylinderGeometry(r2, r, h, seg);
+const cylX = (p, r, h, m, x, y, z, r2) => add(p, cyl(r, h, r2).rotateZ(PI/2), m, x, y, z);
+const cylY = (p, r, h, m, x, y, z, r2) => add(p, cyl(r, h, r2), m, x, y, z);
+const cylZ = (p, r, h, m, x, y, z, r2) => add(p, cyl(r, h, r2).rotateX(PI/2), m, x, y, z);
+const tube = (p, pts, r, m) => add(p, new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(a => new T.Vector3(...a)), false, 'centripetal'), pts.length * 16, r, 10), m);
+const torusX = (p, R_, r, m, x, y, z) => add(p, new T.TorusGeometry(R_, r, 8, 32).rotateY(PI/2), m, x, y, z);
+const bolt = (p, x, y, z, ax = 'y') => { const o = add(p, cyl(.055, .06, .055, 6), M.bolt, x, y, z); if (ax === 'z') o.rotation.x = PI/2; if (ax === 'x') o.rotation.z = PI/2; };
+
+const M = {
+  bolt: mat(0x9aa0a8, {metalness:.8, roughness:.35}), steel: mat(0x8b9099, {metalness:.7, roughness:.35}),
+  alu: mat(0xb8bdc6, {metalness:.6, roughness:.4}), black: mat(0x15171a, {roughness:.8, metalness:.1}),
+  rubber: mat(0x0c0d0e, {roughness:.95, metalness:0}), dark: mat(0x23272d, {roughness:.6}),
+  crank: mat(0x6e747d, {metalness:.7, roughness:.3}), piston: mat(0xaeb3bb, {metalness:.6, roughness:.35}),
+  red: mat(0xc43a22, {roughness:.5}), brass: mat(0xc19a45, {metalness:.8, roughness:.3}),
+  exh: mat(0x5a3b2e, {roughness:.75, metalness:.3, emissive:0xff3300, emissiveIntensity:0}),
+  chrome: mat(0xdfe3e8, {metalness:1, roughness:.15}),
+};
+
+const groups = {}, layerDefs = [];
+function grp(id, label, ex) {
+  const g = new T.Group(); g.userData.ex = new T.Vector3(...ex); scene.add(g);
+  groups[id] = g; layerDefs.push([id, label, g]); return g;
+}
+const gBlock = grp('block', 'Engine block', [0,0,0]);
+const gPan = grp('pan', 'Oil pan', [0,-1.8,0]);
+const gHead = grp('head', 'Cylinder head, valvetrain, injectors', [0,2.4,0]);
+const gCover = grp('cover', 'Valve cover', [0,4.6,0]);
+const gIntake = grp('intake', 'Intake manifold', [0,0,2.4]);
+const gPipe = grp('pipe', 'Charge-air piping', [0,2.4,0]);
+const gExh = grp('exh', 'Exhaust manifold & turbo', [0,0,-2.6]);
+const gFront = grp('front', 'Belt drive, fan, front cover', [-2.6,0,0]);
+const gRear = grp('rear', 'Bell housing & starter', [2.6,0,0]);
+const gAux = grp('aux', 'Filters, fuel lines & auxiliaries', [0,-.6,3.4]);
+const gInt = grp('int', 'Rotating assembly (crank, rods, pistons)', [0,0,0]);
+
+// ---------- block ----------
+const cBlock = shellMat(0x343c46);
+box(gBlock, 6.6, 3.0, 1.7, cBlock, 0, .9, 0);                 // upper block
+box(gBlock, 6.6, .9, 2.1, cBlock, 0, -.65, 0);                // crankcase skirt
+for (let i = -2; i <= 2; i++) [-1, 1].forEach(s => box(gBlock, .12, 2.5, .22, cBlock, i + 0, 1.1, s * .9)); // cylinder ribs
+xs.forEach(x => [-1, 1].forEach(s => cylZ(gBlock, .13, .06, M.brass, x, 1.7, s * .87))); // core (freeze) plugs
+for (let j = -3; j <= 3; j++) {                               // main bearing caps + bolts
+  box(gBlock, .5, .22, 1.3, M.dark, j, -1.12, 0);
+  bolt(gBlock, j, -1.27, -.45); bolt(gBlock, j, -1.27, .45);
+}
+for (let x = -3.1; x <= 3.11; x += .41) [-1, 1].forEach(s => bolt(gBlock, x, -1.12, s * 1.0));
+[-1.8, 1.8].forEach(x => [-1, 1].forEach(s => {               // engine mounts
+  box(gBlock, 1.0, .3, .5, cBlock, x, -.45, s * 1.3);
+  cylY(gBlock, .25, .35, M.rubber, x, -.8, s * 1.35);
+}));
+tube(gBlock, [[-2.2,.0,.92],[-2.2,1.3,1.1],[-2.2,3.2,1.15]], .05, M.steel);   // dipstick tube
+add(gBlock, new T.TorusGeometry(.12, .025, 8, 20), M.red, -2.2, 3.35, 1.15);
+
+// ---------- oil pan ----------
+const cPan = shellMat(0x2a2d33);
+box(gPan, 6.0, .9, 1.9, cPan, 0, -1.55, 0);
+box(gPan, 6.6, .1, 2.1, cPan, 0, -1.12, 0);
+cylY(gPan, .12, .1, M.bolt, 2.0, -2.04, 0, .12);
+for (let x = -3.1; x <= 3.11; x += .41) [-1, 1].forEach(s => bolt(gPan, x, -1.06, s * 1.0));
+cylZ(gPan, .15, .1, M.brass, 2.8, -1.4, 0.97);                 // oil level sender
+
+// ---------- cylinder head ----------
+const cHead = shellMat(0x3f4752);
+box(gHead, 6.6, .6, 1.6, cHead, 0, 2.7, 0);
+box(gHead, 6.6, .05, 1.7, M.dark, 0, 2.375, 0);                // head gasket
+for (let j = -3; j <= 3; j++) [-1, 1].forEach(s => bolt(gHead, j, 3.03, s * .72));   // head bolts
+xs.forEach(x => [-1, 1].forEach(s => box(gHead, .55, .4, .06, cHead, x, 2.7, s * .82))); // port flanges
+[-3.1, 3.1].forEach(x => add(gHead, new T.TorusGeometry(.2, .045, 8, 20).rotateY(PI/2), M.steel, x, 3.15, 0)); // lifting eyes
+cylX(gHead, .34, .5, cHead, -3.55, 2.75, 0);                   // thermostat housing
+cylY(gHead, .12, .3, M.bolt, -3.55, 3.05, 0);
+tube(gHead, [[-3.8,2.8,0],[-4.4,3.2,0],[-5.3,3.4,0]], .22, M.rubber);          // upper radiator hose
+[-4.1, -4.9].forEach((x, i) => torusX(gHead, .23, .03, M.chrome, x, 3.05 + i * .25 + (i ? .1 : 0), 0).scale.set(1, 1, 1));
+const rail = cylX(gHead, .09, 5.4, M.steel, 0, 3.9, .85);       // common fuel rail
+xs.forEach(x => {
+  cylY(gHead, .09, 2.0, M.steel, x, 3.25, 0);                  // injector body
+  box(gHead, .24, .14, .18, M.black, x, 4.32, 0);              // connector
+  cylY(gHead, .13, .08, M.bolt, x, 4.2, 0, .1);                // injector nut
+  tube(gHead, [[x,3.9,.85],[x,4.1,.5],[x,4.25,.12]], .035, M.steel); // high-pressure line
+});
+
+// valvetrain (DOHC, 4 valves / cylinder) – animated
+const springGeo = (() => {
+  const pts = []; for (let i = 0; i <= 70; i++) { const a = i / 70 * 7 * 2 * PI; pts.push(new T.Vector3(Math.cos(a) * .08, i / 70, Math.sin(a) * .08)); }
+  return new T.TubeGeometry(new T.CatmullRomCurve3(pts), 140, .012, 5);
+})();
+const lobeGeo = (() => {
+  const pts = []; for (let i = 0; i < 64; i++) { const a = i / 64 * 2 * PI, d = Math.atan2(Math.sin(a - PI/2), Math.cos(a - PI/2)); pts.push(new T.Vector2(Math.cos(a), Math.sin(a)).multiplyScalar(.12 + .1 * Math.exp(-d * d / .14))); }
+  const g = new T.ExtrudeGeometry(new T.Shape(pts), {depth:.2, bevelEnabled:false});
+  g.rotateY(-PI/2); g.translate(.1, 0, 0); return g;
+})();
+const valves = [];  // {mv, spring, lobe, intake, i}
+xs.forEach((x, i) => [1, -1].forEach(s => {
+  const vs = new T.Group(); vs.position.set(x, 0, s * .3); gHead.add(vs);
+  const mv = new T.Group(); vs.add(mv);
+  [-.17, .17].forEach(dx => {
+    cylY(mv, .035, 1.15, M.chrome, dx, 2.875, 0);                // stem
+    add(mv, cyl(.18, .08, .05, 20), s > 0 ? M.alu : M.exh, dx, 2.34, 0); // valve head
+    cylY(mv, .1, .03, M.brass, dx, 3.3, 0);                      // spring retainer
+    const sp = add(vs, springGeo, M.steel, dx, 3.0, 0); sp.scale.y = .28;
+    valves.push({sp, mv, i, s, vs});
+  });
+  box(mv, .5, .05, .12, M.dark, 0, 3.48, 0);                     // valve bridge
+  const lobe = add(vs, lobeGeo, M.crank, 0, 3.62, 0);
+  valves.push({lobe, i, s});
+}));
+[1, -1].forEach(s => { cylX(gHead, .07, 6.4, M.crank, 0, 3.62, s * .3);
+  for (let j = -3; j <= 3; j++) box(gHead, .2, .46, .3, cHead, j, 3.5, s * .3); });   // camshafts + bearing caps
+
+// ---------- valve cover ----------
+const cCover = shellMat(0xc43a22);
+box(gCover, 5.8, 1.05, 1.3, cCover, 0, 3.55, 0);
+box(gCover, 6.2, .1, 1.5, cCover, 0, 3.05, 0);
+for (let x = -2.9; x <= 2.91; x += .5) [-1, 1].forEach(s => bolt(gCover, x, 3.13, s * .68));
+cylY(gCover, .22, .16, M.black, -2.2, 4.16, -.3);
+tube(gCover, [[1.5,4.05,.4],[1.5,4.5,.4],[2.2,4.7,.4]], .07, M.rubber);          // breather
+box(gCover, 1.2, .02, .4, M.dark, 0, 4.09, -.4);                                  // badge plate
+
+// ---------- exhaust manifold + turbo ----------
+cylX(gExh, .22, 5.6, M.exh, 0, 2.7, -1.45);
+xs.forEach(x => { cylZ(gExh, .16, .6, M.exh, x, 2.7, -1.15); box(gExh, .55, .4, .06, M.exh, x, 2.7, -.86);
+  bolt(gExh, x - .2, 2.7, -.82, 'z'); bolt(gExh, x + .2, 2.7, -.82, 'z'); });
+const TY = 2.7, TZ = -2.5;
+cylZ(gExh, .22, 1.05, M.exh, .9, TY, -1.975);                      // inlet elbow
+add(gExh, new T.TorusGeometry(.5, .27, 16, 36, PI * 1.7).rotateY(PI/2), M.exh, 1.0, TY, TZ);   // turbine volute
+cylX(gExh, .3, .5, M.exh, 1.4, TY, TZ);                          // turbine outlet
+cylX(gExh, .32, .7, M.dark, .35, TY, TZ);                        // center housing (CHRA)
+add(gExh, new T.TorusGeometry(.6, .3, 16, 36, PI * 1.7).rotateY(PI/2), M.alu, -.2, TY, TZ);    // compressor volute
+cylX(gExh, .42, .6, M.alu, -.75, TY, TZ, .3);                     // compressor inlet
+cylX(gExh, .3, .02, M.black, -1.06, TY, TZ);
+const wheel = new T.Group(); wheel.position.set(-.8, TY, TZ); gExh.add(wheel);   // spinning compressor wheel
+cylX(wheel, .06, .2, M.steel, 0, 0, 0, .03);
+for (let k = 0; k < 9; k++) { const b = box(wheel, .1, .27, .02, M.alu, 0, 0, 0); b.geometry.translate(0, .17, 0); b.rotation.x = k * 2 * PI / 9; b.rotation.y = .5; }
+tube(gExh, [[1.6,TY,TZ],[2.3,TY,TZ],[2.5,3.2,TZ],[2.5,5.4,TZ]], .3, M.steel);   // exhaust stack
+cylY(gExh, .34, .1, M.dark, 2.5, 5.45, TZ);
+[1.9, 3.6, 4.6].forEach(y => cylY(gExh, .33, .08, M.chrome, 2.5, y + (y < 3 ? 0 : 0), TZ));
+tube(gExh, [[2.5,TY+.05,TZ],[2.5,TY,TZ-.3]], .01, M.black);
+const flap = box(gExh, .5, .03, .5, M.dark, 2.5, 5.62, TZ); flap.rotation.x = -.5;
+
+// charge-air pipe: compressor -> intake manifold
+tube(gPipe, [[-.2,3.35,TZ],[-.2,4.6,-2.4],[-.2,4.95,-.4],[-.2,4.95,.9],[-.2,4.4,1.6],[-.2,3.2,1.6]], .22, M.alu);
+[[-.2,3.5,TZ],[-.2,3.3,1.6]].forEach(p => cylY(gPipe, .26, .22, M.rubber, ...p));
+[3.9, 4.3].forEach(y => cylY(gPipe, .245, .04, M.chrome, -.2, y, TZ));
+
+// ---------- intake manifold ----------
+const cInt = mat(0x6b7480, {roughness:.6});
+cylX(gIntake, .35, 5.6, cInt, 0, 2.75, 1.6);
+xs.forEach(x => { cylZ(gIntake, .17, .6, cInt, x, 2.7, 1.15); box(gIntake, .55, .4, .06, cInt, x, 2.7, .86);
+  bolt(gIntake, x - .2, 2.7, .9, 'z'); bolt(gIntake, x + .2, 2.7, .9, 'z'); });
+box(gIntake, .5, .3, .35, M.dark, -3.05, 2.75, 1.6);              // EGR valve
+box(gIntake, .2, .2, .2, M.black, 1.8, 3.15, 1.6);               // MAP sensor
+cylZ(gIntake, .18, 1.2, M.steel, -3.0, 2.0, 1.5);                // EGR cooler tube
+
+// ---------- front: cover, belt drive, fan ----------
+const cFront = shellMat(0x3a424c);
+box(gFront, .5, 3.6, 1.9, cFront, -3.55, .5, 0);
+const BX = -4.4;
+const pulleys = [];
+function pulley(y, z, r, ratio, m) {
+  const g = new T.Group(); g.position.set(BX, y, z); gFront.add(g);
+  cylX(g, r, .3, m, 0, 0, 0);
+  for (let k = -2; k <= 2; k++) torusX(g, r + .005, .012, M.black, k * .05, 0, 0);
+  g.add(new T.Mesh(cyl(.08, .38, .08, 6).rotateZ(PI/2), M.bolt));
+  pulleys.push({g, ratio}); return g;
+}
+const pl = [[0, 0, .75, 1], [1.9, -.2, .5, 1.5], [1.0, 1.5, .3, 3.0], [-.45, -1.15, .22, 1.0]];
+const dg = pulley(...pl[0], M.dark); torusX(dg, .78, .1, M.rubber, 0, 0, 0);   // vibration damper
+pulley(...pl[1], M.dark); pulley(...pl[2], M.steel); pulley(...pl[3], M.steel);
+(() => {                                                          // serpentine belt = convex hull of pulleys
+  const pts = []; pl.forEach(([y, z, r]) => { for (let a = 0; a < 360; a += 10) pts.push([z + (r + .05) * Math.cos(a * PI/180), y + (r + .05) * Math.sin(a * PI/180)]); });
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]);
+  const lo = [], up = [];
+  for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length-2], lo[lo.length-1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length-2], up[up.length-1], p) <= 0) up.pop(); up.push(p); }
+  const h = lo.slice(0, -1).concat(up.slice(0, -1));
+  const c = new T.CatmullRomCurve3(h.map(p => new T.Vector3(BX, p[1], p[0])), true, 'centripetal');
+  add(gFront, new T.TubeGeometry(c, 220, .045, 6, true), M.rubber);
+})();
+cylX(gFront, .55, .5, M.alu, -3.95, 1.9, -.2);                    // water pump
+for (let k = 0; k < 8; k++) { const a = k * PI / 4; box(gFront, .5, .05, .12, M.alu, -3.95, 1.9 + .55 * Math.cos(a), -.2 + .55 * Math.sin(a)).rotation.x = -a; }
+const fan = new T.Group(); fan.position.set(-4.85, 1.9, -.2); gFront.add(fan);
+cylX(fan, .35, .3, M.dark, 0, 0, 0); cylX(fan, .2, .45, M.dark, .1, 0, 0);
+for (let k = 0; k < 9; k++) { const arm = new T.Group(); arm.rotation.x = k * 2 * PI / 9; fan.add(arm);
+  const b = box(arm, .04, 1.25, .36, M.black, 0, .95, 0); b.rotation.y = .4; }
+pulleys.push({g: fan, ratio: 1.5});
+cylX(gFront, .45, .7, M.alu, -3.45, 1.0, 1.5);                    // alternator
+cylX(gFront, .36, .3, M.dark, -3.0, 1.0, 1.5);
+for (let k = 0; k < 10; k++) { const a = k * PI / 5; box(gFront, .3, .05, .12, M.dark, -3.75, 1.0 + .46 * Math.cos(a), 1.5 + .46 * Math.sin(a)).rotation.x = -a; }
+cylX(gFront, .06, .45, M.bolt, -3.9, 1.0, 1.5);
+box(gFront, .3, .35, .9, M.dark, -3.55, .5, 1.1);                 // alternator bracket
+box(gFront, .2, .1, .7, M.dark, -4.0, -.2, -.85).rotation.x = .6; // tensioner arm
+cylX(gFront, .17, .25, M.dark, -3.9, -.55, -.95);
+tube(gFront, [[-3.95,1.3,-.5],[-4.0,.7,-1.2],[-5.0,.45,-1.2]], .2, M.rubber);   // lower radiator hose
+
+// ---------- rear: bell housing + starter ----------
+const cBell = shellMat(0x4b535d, {side:T.DoubleSide});
+add(gRear, new T.CylinderGeometry(1.35, 1.45, .9, 48, 1, true).rotateZ(PI/2), cBell, 3.75, 0, 0);
+torusX(gRear, 1.4, .1, cBell, 3.35, 0, 0);
+box(gRear, .6, .4, .08, M.dark, 3.8, -1.4, 0);
+cylX(gRear, .38, 1.0, M.dark, 3.95, -.25, 1.78);                 // starter motor
+cylX(gRear, .22, .5, M.steel, 3.35, -.25, 1.65, .3);            // starter nose
+cylX(gRear, .18, .6, M.black, 4.0, .3, 1.78);                    // solenoid
+box(gRear, .5, .25, .3, M.dark, 3.5, -.05, 1.5);
+for (let k = 0; k < 16; k++) { const a = k * PI / 8; bolt(gRear, 3.3, 1.4 * Math.cos(a), 1.4 * Math.sin(a), 'x'); }
+
+// ---------- auxiliaries ----------
+const oilF = mat(0x1f5fa8, {roughness:.45}), fuelF = mat(0xe08a1f, {roughness:.45});
+box(gAux, 2.3, .4, .8, M.dark, 2.05, -.2, 1.3);
+[[1.6, oilF], [2.5, fuelF]].forEach(([x, m]) => {
+  cylY(gAux, .38, 1.1, m, x, .55, 1.4); cylY(gAux, .4, .08, M.steel, x, 0, 1.4); cylY(gAux, .39, .05, M.dark, x, 1.12, 1.4);
+});
+tube(gAux, [[2.5,1.15,1.4],[2.5,1.8,1.1],[3.0,3.6,.95],[2.9,3.9,.85]], .045, M.steel);   // fuel line to rail
+box(gAux, 1.0, .7, .6, M.alu, -1.8, .4, -1.3); cylY(gAux, .3, .5, M.alu, -1.8, .95, -1.3);  // air compressor
+tube(gAux, [[-1.8,1.2,-1.3],[-1.8,1.8,-1.6],[-3.0,2.0,-1.9]], .06, M.steel);
+box(gAux, .9, .12, .6, M.black, -.2, 1.0, -1.25);                 // ECM
+tube(gAux, [[-2.8,3.3,-.8],[0,3.3,-.8],[2.8,3.3,-.8],[3.3,2.9,-.9],[3.5,1.5,-1.0],[2.0,1.0,-1.25],[-.2,1.0,-1.25]], .06, M.black); // wiring harness
+
+// ---------- rotating assembly (animated) ----------
+const crank = new T.Group(); gInt.add(crank);
+cylX(crank, .25, 8.0, M.crank, -.2, 0, 0);                          // crank + snout
+for (let j = -3; j <= 3; j++) cylX(crank, .3, .36, M.steel, j, 0, 0);   // main journals
+xs.forEach((x, i) => {
+  const tg = new T.Group(); tg.rotation.x = -FIRE[i]; crank.add(tg);
+  cylX(tg, .25, .55, M.steel, x, R, 0);                              // crankpin
+  [-.3, .3].forEach(dx => box(tg, .14, 1.15, .72, M.crank, x + dx, -.05, 0));   // webs + counterweights
+});
+const flyG = new T.Group(); crank.add(flyG);
+cylX(flyG, .95, .3, M.dark, 3.5, 0, 0);
+cylX(flyG, .75, .1, M.steel, 3.68, 0, 0);
+cylX(flyG, .85, .08, M.brass, 3.78, 0, 0);                           // clutch disc
+cylX(flyG, .9, .2, M.steel, 3.95, 0, 0);                             // pressure plate
+const teeth = new T.InstancedMesh(new T.BoxGeometry(.28, .09, .07), M.bolt, 90), tm = new T.Object3D();
+for (let k = 0; k < 90; k++) { const a = k / 90 * 2 * PI; tm.position.set(3.5, .99 * Math.cos(a), .99 * Math.sin(a)); tm.rotation.set(a, 0, 0); tm.updateMatrix(); teeth.setMatrixAt(k, tm.matrix); }
+flyG.add(teeth);
+
+const parts = xs.map((x, i) => {
+  const pg = new T.Group(); gInt.add(pg);
+  cylY(pg, .38, .75, M.piston, 0, -.045, 0).position.x = x;
+  cylY(pg, .22, .02, M.dark, x, .335, 0);
+  [.12, .2, .28].forEach(y => add(pg, new T.TorusGeometry(.38, .015, 6, 28).rotateX(PI/2), M.dark, x, y, 0));
+  cylX(pg, .09, .7, M.steel, x, 0, 0);
+  const rod = add(gInt, new T.BoxGeometry(.14, 1, .22), M.steel, x, 0, 0);
+  const big = cylX(gInt, .31, .3, M.steel, x, 0, 0), small = cylX(gInt, .16, .3, M.steel, x, 0, 0);
+  const liner = add(gInt, new T.CylinderGeometry(.4, .4, 1.8, 28, 1, true), new T.MeshStandardMaterial({color:0x9fb4c8, transparent:true, opacity:.18, side:T.DoubleSide, depthWrite:false}), x, 1.5, 0);
+  const fm = new T.MeshBasicMaterial({color:0xff7a1a, transparent:true, opacity:0, blending:T.AdditiveBlending, depthWrite:false});
+  const flame = add(gInt, new T.CylinderGeometry(.36, .36, 1, 20), fm, x, 2.2, 0);
+  return {pg, rod, big, small, flame, fm, x, i};
+});
+
+// ---------- labels ----------
+const labDefs = [
+  ['Engine block (cast iron)', gBlock, [-1.5, .5, .9]], ['Oil pan', gPan, [1.5, -1.6, .96]], ['Cylinder head', gHead, [2.0, 2.7, .82]],
+  ['Valve cover', gCover, [0, 4.1, .5]], ['Fuel injector', gHead, [xs[3], 4.4, 0]], ['Common rail', gHead, [1.0, 3.95, .9]],
+  ['Intake manifold', gIntake, [2.5, 2.85, 1.95]], ['Exhaust manifold', gExh, [-2.3, 2.75, -1.65]], ['Turbine', gExh, [1.0, 3.25, TZ]],
+  ['Compressor', gExh, [-.2, 3.35, TZ]], ['Exhaust stack', gExh, [2.5, 5.2, TZ]], ['Charge-air pipe', gPipe, [-.2, 4.95, 0]],
+  ['Vibration damper', gFront, [BX, .8, 0]], ['Alternator', gFront, [-3.4, 1.5, 1.5]], ['Water pump', gFront, [-3.95, 2.5, -.2]],
+  ['Cooling fan', gFront, [-4.85, 3.3, -.2]], ['Serpentine belt', gFront, [BX, .2, 1.2]], ['Thermostat housing', gHead, [-3.55, 3.15, 0]],
+  ['Bell housing', gRear, [3.8, 1.35, 0]], ['Starter motor', gRear, [4.0, .2, 1.9]], ['Flywheel + ring gear', gInt, [3.5, 1.0, 0]],
+  ['Crankshaft', gInt, [-1.0, -.5, 0]], ['Piston & rings', gInt, [xs[1], 1.9, .4]], ['Connecting rod', gInt, [xs[4], 1.0, .35]],
+  ['Camshafts', gHead, [-3.0, 3.8, -.3]], ['Valves & springs', gHead, [xs[2], 3.3, .3]], ['Oil filter', gAux, [1.6, 1.2, 1.4]],
+  ['Fuel filter', gAux, [2.5, 1.2, 1.4]], ['Air-brake compressor', gAux, [-1.8, 1.3, -1.3]], ['ECM', gAux, [-.2, 1.1, -1.25]],
+  ['Dipstick', gBlock, [-2.2, 3.5, 1.15]], ['Engine mount', gBlock, [1.8, -.9, 1.35]],
+].map(([t, g, p]) => {
+  const o = new T.Object3D(); o.position.set(...p); g.add(o);
+  const d = document.createElement('div'); d.className = 'lab'; d.textContent = t; document.body.appendChild(d);
+  return {o, d};
+});
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+const L = $('layers');
+layerDefs.forEach(([id, label, g]) => {
+  const l = document.createElement('label'), c = document.createElement('input');
+  c.type = 'checkbox'; c.checked = true; c.onchange = () => g.visible = c.checked;
+  l.append(c, ' ' + label); L.appendChild(l);
+});
+let running = true, rpm = 700, expl = 0, showLabels = false, th = 0;
+$('run').onclick = e => { running = !running; e.target.classList.toggle('on', running); e.target.textContent = running ? 'Running' : 'Stopped'; };
+$('rpm').oninput = e => rpm = +e.target.value;
+$('exp').oninput = e => expl = +e.target.value / 100;
+$('lbl').onclick = e => { showLabels = !showLabels; e.target.classList.toggle('on', showLabels); labDefs.forEach(l => l.d.style.display = showLabels ? 'block' : 'none'); };
+$('spin').onclick = e => { controls.autoRotate = !controls.autoRotate; e.target.classList.toggle('on', controls.autoRotate); };
+controls.autoRotateSpeed = 1.2;
+function setCut(v) { shell.forEach(m => { m.transparent = v > .01; m.opacity = 1 - .88 * v; m.depthWrite = v < .5; m.needsUpdate = true; }); }
+$('cut').oninput = e => setCut(e.target.value / 100); setCut(.75);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+// ---------- animation ----------
+const SLOW = .04, clock = new T.Clock(), v3 = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+const HW = 110 * PI / 180, CEN = [450, 270].map(d => d * PI / 180);  // [intake, exhaust] lift centers, half-width
+function liftAt(c, centre) { let d = c - centre; if (d > 2 * PI) d -= 4 * PI; if (d < -2 * PI) d += 4 * PI; return { d, lift: Math.abs(d) < HW ? .5 * (1 + Math.cos(PI * d / HW)) * .12 : 0 }; }
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), .05);
+  if (running) th = (th + rpm / 60 * 2 * PI * SLOW * dt) % (4 * PI);
+  crank.rotation.x = th;
+  pulleys.forEach(p => p.g.rotation.x = th * p.ratio);
+  wheel.rotation.x = th * 14;
+  M.exh.emissiveIntensity = rpm / 2400 * .35;
+  parts.forEach(p => {
+    const c = ((th - FIRE[p.i]) % (4 * PI) + 4 * PI) % (4 * PI), psi = c % (2 * PI);
+    const py = R * Math.cos(psi), pz = R * Math.sin(psi), wy = py + Math.sqrt(LR * LR - pz * pz);
+    p.pg.position.y = wy;
+    p.big.position.set(p.x, py, pz); p.small.position.set(p.x, wy, 0);
+    p.rod.position.set(p.x, (py + wy) / 2, pz / 2);
+    p.rod.quaternion.setFromUnitVectors(up, v3.set(0, wy - py, -pz).normalize());
+    p.rod.scale.y = LR - .45;
+    const crown = wy + .33;
+    p.flame.position.y = (crown + 2.4) / 2; p.flame.scale.y = Math.max(.01, 2.4 - crown);
+    p.fm.opacity = c < 2.6 ? .75 * (1 - c / 2.6) : 0;
+    p.c = c;
+  });
+  valves.forEach(v => {
+    const c = parts[v.i].c, { d, lift } = liftAt(c, CEN[v.s > 0 ? 0 : 1]);
+    if (v.lobe) v.lobe.rotation.x = PI + d / 2;
+    else { v.mv.position.y = -lift; v.sp.scale.y = (.28 - lift) / .28; }
+  });
+  layerDefs.forEach(([id, , g]) => g.position.copy(g.userData.ex).multiplyScalar(expl));
+  if (showLabels) {
+    const w = innerWidth, h = innerHeight;
+    labDefs.forEach(l => { l.o.getWorldPosition(v3); v3.project(camera);
+      l.d.style.visibility = v3.z < 1 ? 'visible' : 'hidden';
+      l.d.style.left = (v3.x * .5 + .5) * w + 'px'; l.d.style.top = (-v3.y * .5 + .5) * h + 'px'; });
+  }
+  controls.update(); renderer.render(scene, camera);
+}
+tick();
+})();
+</script>
+</body>
+</html>
