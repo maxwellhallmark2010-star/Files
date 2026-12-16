@@ -97,7 +97,7 @@ const hole = new THREE.Path(); hole.absarc(0,-1.2,0.32,0,Math.PI*2,true);
 topShape.holes.push(hole);
 const topGeo = new THREE.ExtrudeGeometry(topShape, {depth:0.04, bevelEnabled:false, curveSegments:1});
 mapUV(topGeo);
-const top = new THREE.Mesh(topGeo, topMat); top.position.z = 0.33; guitar.add(top);
+const topPlate = new THREE.Mesh(topGeo, topMat); topPlate.position.z = 0.33; guitar.add(topPlate);
 // dark interior seen through hole
 const inside = new THREE.Mesh(new THREE.CircleGeometry(0.34,40), new THREE.MeshBasicMaterial({color:0x050302}));
 inside.position.set(0,-1.2,0.32); guitar.add(inside);
