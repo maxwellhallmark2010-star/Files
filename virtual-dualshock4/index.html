@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual DualShock 4</title>
+<meta name="claude:search" content="An on-screen PlayStation 4 DualShock-style controller you press with touch, mouse or keyboard. It has two analog sticks, a D-pad, face buttons, bumpers, pressure triggers, a touchpad and a light bar with changeable colors. A live panel shows every button and axis value, like a gamepad tester or backup controller.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* Layout idea: the controller is the stage, large and centered; live readout and key map sit below as quiet reference panels. */
+  :root {
+    --bg: #0d1017;
+    --panel: #151a24;
+    --line: #262d3b;
+    --text: #e6eaf2;
+    --muted: #8b95a8;
+    --accent: #4c8dff;
+    --lb: #2f6bff;
+    --body-hi: #2d3342;
+    --body-lo: #171b25;
+    --key: #0f131a;
+    --key-edge: #3c4559;
+    --cross: #6aa0ff;
+    --circle: #ff5b6e;
+    --square: #e58ac4;
+    --triangle: #4fd1a1;
+    --display: "Chakra Petch", "Segoe UI", sans-serif;
+    --sans: "IBM Plex Sans", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); }
+  body { min-height: 100%; padding: 20px 16px 40px; }
+  main { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
+  h1 { font: 700 28px/1.1 var(--display); letter-spacing: .02em; margin: 0 0 4px; text-wrap: balance; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; max-width: 52ch; }
+  .swatches { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .swatches button { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); background: var(--c); cursor: pointer; padding: 0; }
+  .swatches button[aria-pressed="true"] { border-color: var(--text); }
+  button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+  .stage { background: radial-gradient(ellipse at 50% 0%, #1a2030, var(--panel) 70%); border: 1px solid var(--line); border-radius: 18px; padding: 12px; }
+  #pad { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .note { margin: 4px 8px 4px; font-size: 12px; color: var(--muted); text-align: center; }
+
+  /* controller parts */
+  .shell { fill: url(#bodyGrad); stroke: #323a4c; stroke-width: 2; }
+  .key { fill: var(--key); stroke: var(--key-edge); stroke-width: 2; cursor: pointer; transition: fill .06s; }
+  [data-b], [data-stick] { cursor: pointer; }
+  .lbl { fill: var(--muted); font: 700 13px var(--display); text-anchor: middle; pointer-events: none; letter-spacing: .06em; }
+  .tiny { fill: #5d677c; font: 500 9px var(--display); text-anchor: middle; pointer-events: none; letter-spacing: .12em; }
+  .trig .lvl { fill: var(--accent); fill-opacity: .85; stroke: none; pointer-events: none; transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); }
+  .bump.on .key, .meta.on .key { fill: var(--accent); }
+  .bump.on .lbl, .trig.on .lbl { fill: #fff; }
+  .dp .glyph { fill: #566077; pointer-events: none; }
+  .dp.on .key { fill: var(--accent); }
+  .dp.on .glyph { fill: #fff; }
+  .hub { fill: #1b202b; stroke: var(--key-edge); stroke-width: 2; pointer-events: none; }
+  .face .sym { fill: none; stroke: var(--c); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+  .face.on .key { fill: var(--c); }
+  .face.on .sym { stroke: #0d1017; }
+  .well { fill: #0c0f15; stroke: #2a3140; stroke-width: 3; }
+  .capb { fill: #202634; stroke: var(--key-edge); stroke-width: 2; }
+  .ring { fill: none; stroke: #343d50; stroke-width: 2; stroke-dasharray: 2 4; pointer-events: none; }
+  .stick.on .capb { fill: #2c3a5c; stroke: var(--accent); }
+  .pad .key { fill: #12161e; }
+  .pad.on .key { fill: #1a2030; stroke: var(--accent); }
+  #dot { fill: var(--accent); fill-opacity: .9; stroke: #fff; stroke-width: 2; pointer-events: none; }
+  .lightbar { fill: var(--lb); filter: url(#glow); }
+  .ps text { fill: #8c97ad; font: 700 11px var(--display); text-anchor: middle; pointer-events: none; }
+  .ps.on .key { fill: var(--accent); }
+  .ps.on text { fill: #fff; }
+
+  /* panels */
+  .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+  h2 { font: 700 13px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .chip { min-width: 40px; text-align: center; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); font: 700 12px var(--display); color: var(--muted); transition: background .06s; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .axes { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin: 0; }
+  .axes div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #10141c; border-radius: 8px; font-size: 13px; }
+  .axes dt { color: var(--muted); font-family: var(--display); font-weight: 700; }
+  .axes dd { margin: 0; font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  tr:last-child td { border-bottom: 0; }
+  td:last-child { text-align: right; font-family: var(--display); font-weight: 500; letter-spacing: .06em; }
+  @media (max-width: 520px) { h1 { font-size: 24px; } }
+  @media (prefers-reduced-motion: reduce) { .key, .chip { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Virtual DualShock 4</h1>
+      <p>Touch, click or use the keyboard. Several fingers work at once, so you can hold a stick and tap buttons together.</p>
+    </div>
+    <div class="swatches" id="swatches" role="group" aria-label="Light bar color"><span>Light bar</span></div>
+  </header>
+
+  <div class="stage">
+    <svg id="pad" viewBox="0 0 900 520" role="application" aria-label="Virtual DualShock 4 controller">
+      <defs>
+        <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#2d3342"/><stop offset="1" stop-color="#171b25"/>
+        </linearGradient>
+        <filter id="glow" x="-20%" y="-300%" width="140%" height="700%">
+          <feGaussianBlur stdDeviation="4" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+
+      <!-- triggers sit behind the body -->
+      <g data-b="l2" class="trig"><rect class="key" x="190" y="34" width="130" height="72" rx="20"/><rect class="lvl" x="190" y="34" width="130" height="72" rx="20"/><text class="lbl" x="255" y="66">L2</text></g>
+      <g data-b="r2" class="trig"><rect class="key" x="580" y="34" width="130" height="72" rx="20"/><rect class="lvl" x="580" y="34" width="130" height="72" rx="20"/><text class="lbl" x="645" y="66">R2</text></g>
+
+      <path class="shell" d="M220,120 C300,100 600,100 680,120 C750,135 800,210 830,320 C850,410 835,480 770,490 C715,497 695,440 670,400 C650,372 610,370 570,370 L330,370 C290,370 250,372 230,400 C205,440 185,497 130,490 C65,480 50,410 70,320 C100,210 150,135 220,120 Z"/>
+
+      <g data-b="l1" class="bump"><rect class="key" x="172" y="102" width="156" height="26" rx="13"/><text class="lbl" x="250" y="120">L1</text></g>
+      <g data-b="r1" class="bump"><rect class="key" x="572" y="102" width="156" height="26" rx="13"/><text class="lbl" x="650" y="120">R1</text></g>
+
+      <rect class="lightbar" x="350" y="108" width="200" height="6" rx="3"/>
+
+      <!-- touchpad -->
+      <g data-b="touchpad" class="pad"><rect class="key" x="330" y="128" width="240" height="104" rx="16"/><circle id="dot" r="9" cx="450" cy="180" visibility="hidden"/></g>
+
+      <!-- share / options -->
+      <g data-b="share" class="meta"><rect class="key" x="288" y="143" width="26" height="14" rx="7"/><text class="tiny" x="301" y="176">SHARE</text></g>
+      <g data-b="options" class="meta"><rect class="key" x="586" y="143" width="26" height="14" rx="7"/><text class="tiny" x="599" y="176">OPTIONS</text></g>
+
+      <!-- d-pad -->
+      <circle class="hub" cx="225" cy="215" r="14"/>
+      <g data-b="up" class="dp"><rect class="key" x="213" y="172" width="24" height="31" rx="5"/><polygon class="glyph" points="225,180 219,192 231,192"/></g>
+      <g data-b="down" class="dp"><rect class="key" x="213" y="227" width="24" height="31" rx="5"/><polygon class="glyph" points="225,250 219,238 231,238"/></g>
+      <g data-b="left" class="dp"><rect class="key" x="182" y="203" width="31" height="24" rx="5"/><polygon class="glyph" points="190,215 202,209 202,221"/></g>
+      <g data-b="right" class="dp"><rect class="key" x="237" y="203" width="31" height="24" rx="5"/><polygon class="glyph" points="260,215 248,209 248,221"/></g>
+
+      <!-- face buttons -->
+      <g data-b="triangle" class="face" style="--c:var(--triangle)" transform="translate(675 173)"><circle class="key" r="19"/><path class="sym" d="M0,-8 L8,6 L-8,6 Z"/></g>
+      <g data-b="circle" class="face" style="--c:var(--circle)" transform="translate(717 215)"><circle class="key" r="19"/><circle class="sym" r="8"/></g>
+      <g data-b="cross" class="face" style="--c:var(--cross)" transform="translate(675 257)"><circle class="key" r="19"/><path class="sym" d="M-7,-7 L7,7 M7,-7 L-7,7"/></g>
+      <g data-b="square" class="face" style="--c:var(--square)" transform="translate(633 215)"><circle class="key" r="19"/><rect class="sym" x="-7.5" y="-7.5" width="15" height="15" rx="1"/></g>
+
+      <!-- PS button -->
+      <g data-b="ps" class="ps"><circle class="key" cx="450" cy="288" r="15"/><text x="450" y="292">PS</text></g>
+
+      <!-- sticks (pressing a stick quickly counts as L3 / R3) -->
+      <g data-stick="l" data-b="l3" data-cx="352" data-cy="318" class="stick">
+        <circle class="well" cx="352" cy="318" r="42"/>
+        <g class="cap"><circle class="capb" cx="352" cy="318" r="30"/><circle class="ring" cx="352" cy="318" r="19"/></g>
+      </g>
+      <g data-stick="r" data-b="r3" data-cx="548" data-cy="318" class="stick">
+        <circle class="well" cx="548" cy="318" r="42"/>
+        <g class="cap"><circle class="capb" cx="548" cy="318" r="30"/><circle class="ring" cx="548" cy="318" r="19"/></g>
+      </g>
+    </svg>
+    <p class="note">This works inside this page only. Consoles and games can't see it as a connected controller. Click the page once so the keyboard keys register.</p>
+  </div>
+
+  <div class="panels">
+    <section class="panel" aria-labelledby="h-live">
+      <h2 id="h-live">Live input</h2>
+      <div class="chips" id="chips"></div>
+      <dl class="axes" id="axes"></dl>
+    </section>
+    <section class="panel" aria-labelledby="h-keys">
+      <h2 id="h-keys">Keyboard</h2>
+      <table id="keys"></table>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const svg = $('#pad');
+  const R = 30;                                  // stick cap travel, in SVG units
+  const PAD = { x: 330, y: 128, w: 240, h: 104 }; // touchpad rectangle
+
+  const LABELS = { cross: '✕', circle: '○', square: '□', triangle: '△', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2',
+    up: '↑', down: '↓', left: '←', right: '→', share: 'Share', options: 'Options', l3: 'L3', r3: 'R3', ps: 'PS', touchpad: 'Pad' };
+  const NAMES = Object.keys(LABELS);
+
+  const KEYS = { Space: 'cross', KeyE: 'circle', KeyQ: 'square', KeyR: 'triangle',
+    ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+    KeyZ: 'l1', KeyX: 'l2', KeyC: 'r1', KeyV: 'r2', KeyF: 'l3', KeyH: 'r3',
+    KeyB: 'share', KeyN: 'options', KeyM: 'ps', KeyP: 'touchpad' };
+  const STICKKEYS = { KeyW: ['l', 0, -1], KeyA: ['l', -1, 0], KeyS: ['l', 0, 1], KeyD: ['l', 1, 0],
+    KeyI: ['r', 0, -1], KeyJ: ['r', -1, 0], KeyK: ['r', 0, 1], KeyL: ['r', 1, 0] };
+
+  /* ---------- state ---------- */
+  const held = {}; NAMES.forEach(n => held[n] = new Set());
+  const els = {}; NAMES.forEach(n => els[n] = $$(`[data-b="${n}"]`));
+  const sticks = { l: { x: 0, y: 0, px: null, py: null }, r: { x: 0, y: 0, px: null, py: null } };
+  const trig = { l2: { v: 0 }, r2: { v: 0 } };
+  const down = new Set();            // held stick keys
+  const ptrs = new Map();            // active pointers
+  const pad = { x: null, y: null };
+  window.ds4 = { held, sticks, trig, pad };   // readable from the console or other scripts
+
+  /* ---------- readout ---------- */
+  const chipEls = {};
+  NAMES.forEach(n => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = LABELS[n]; $('#chips').append(c); chipEls[n] = c; });
+  const axisEls = {};
+  [['lx', 'LX'], ['ly', 'LY'], ['rx', 'RX'], ['ry', 'RY'], ['l2', 'L2'], ['r2', 'R2'], ['tp', 'Pad']].forEach(([id, name]) => {
+    const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = name; dd.textContent = '0.00'; row.append(dt, dd); $('#axes').append(row); axisEls[id] = dd;
+  });
+  [['Left stick', 'W A S D'], ['Right stick', 'I J K L'], ['D-pad', 'Arrow keys'], ['✕ ○ □ △', 'Space E Q R'],
+   ['L1 / L2', 'Z / X'], ['R1 / R2', 'C / V'], ['L3 / R3', 'F / H'], ['Share / Options / PS', 'B / N / M'], ['Touchpad click', 'P']]
+    .forEach(([a, k]) => { const tr = document.createElement('tr'); tr.innerHTML = `<td>${a}</td><td>${k}</td>`; $('#keys').append(tr); });
+
+  /* ---------- pressing ---------- */
+  function sync(n) {
+    const on = held[n].size > 0;
+    els[n].forEach(e => e.classList.toggle('on', on));
+    chipEls[n].classList.toggle('on', on);
+  }
+  const press = (n, src) => { held[n].add(src); sync(n); };
+  const release = (n, src) => { held[n].delete(src); sync(n); };
+
+  const toSvg = e => {
+    const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+    return p.matrixTransform(svg.getScreenCTM().inverse());
+  };
+  const clamp = v => Math.max(0, Math.min(1, v));
+
+  function moveStick(el, id, e) {
+    const k = el.dataset.stick, pt = toSvg(e), s = sticks[k], info = ptrs.get(id);
+    let x = (pt.x - +el.dataset.cx) / R, y = (pt.y - +el.dataset.cy) / R;
+    const m = Math.hypot(x, y);
+    if (m > 1) { x /= m; y /= m; }
+    s.px = x; s.py = y;
+    info.max = Math.max(info.max, m);
+  }
+  function movePad(e) {
+    const pt = toSvg(e);
+    pad.x = clamp((pt.x - PAD.x) / PAD.w); pad.y = clamp((pt.y - PAD.y) / PAD.h);
+    const d = $('#dot'); d.setAttribute('cx', PAD.x + pad.x * PAD.w); d.setAttribute('cy', PAD.y + pad.y * PAD.h); d.setAttribute('visibility', 'visible');
+  }
+
+  svg.addEventListener('pointerdown', e => {
+    const stick = e.target.closest('[data-stick]'), btn = e.target.closest('[data-b]');
+    if (!btn) return;
+    e.preventDefault();
+    try { (stick || btn).setPointerCapture(e.pointerId); } catch (_) {}
+    if (stick) {
+      ptrs.set(e.pointerId, { kind: 'stick', el: stick, t0: performance.now(), max: 0 });
+      moveStick(stick, e.pointerId, e);
+    } else {
+      const n = btn.dataset.b;
+      ptrs.set(e.pointerId, { kind: 'btn', n });
+      press(n, 'p' + e.pointerId);
+      if (n === 'touchpad') movePad(e);
+    }
+  });
+  svg.addEventListener('pointermove', e => {
+    const info = ptrs.get(e.pointerId);
+    if (!info) return;
+    if (info.kind === 'stick') moveStick(info.el, e.pointerId, e);
+    else if (info.n === 'touchpad') movePad(e);
+  });
+  const end = e => {
+    const info = ptrs.get(e.pointerId);
+    if (!info) return;
+    ptrs.delete(e.pointerId);
+    if (info.kind === 'stick') {
+      const k = info.el.dataset.stick, n = info.el.dataset.b;
+      sticks[k].px = sticks[k].py = null;
+      if (e.type === 'pointerup' && performance.now() - info.t0 < 220 && info.max < 0.25) {
+        press(n, 'tap'); setTimeout(() => release(n, 'tap'), 120);   // quick tap = stick click
+      }
+    } else {
+      release(info.n, 'p' + e.pointerId);
+      if (info.n === 'touchpad') { pad.x = pad.y = null; $('#dot').setAttribute('visibility', 'hidden'); }
+    }
+  };
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
+  svg.addEventListener('contextmenu', e => e.preventDefault());
+
+  /* ---------- keyboard ---------- */
+  addEventListener('keydown', e => {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    const b = KEYS[e.code];
+    if (b) { e.preventDefault(); press(b, e.code); }
+    else if (STICKKEYS[e.code]) { e.preventDefault(); down.add(e.code); }
+  });
+  addEventListener('keyup', e => {
+    const b = KEYS[e.code];
+    if (b) release(b, e.code);
+    down.delete(e.code);
+  });
+  addEventListener('blur', () => {
+    down.clear();
+    NAMES.forEach(n => { [...held[n]].filter(s => !String(s).startsWith('p')).forEach(s => held[n].delete(s)); sync(n); });
+  });
+
+  /* ---------- frame loop: stick easing, trigger squeeze, readout ---------- */
+  const caps = { l: $('[data-stick="l"] .cap'), r: $('[data-stick="r"] .cap') };
+  const fmt = v => (v < 0 ? '' : ' ') + v.toFixed(2);
+  const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+
+  function frame() {
+    for (const k of ['l', 'r']) {
+      const s = sticks[k];
+      if (s.px !== null) { s.x = s.px; s.y = s.py; }
+      else {
+        let kx = 0, ky = 0;
+        down.forEach(c => { const d = STICKKEYS[c]; if (d[0] === k) { kx += d[1]; ky += d[2]; } });
+        const m = Math.hypot(kx, ky); if (m > 1) { kx /= m; ky /= m; }
+        s.x += (kx - s.x) * 0.35; s.y += (ky - s.y) * 0.35;
+        if (Math.abs(s.x) < 0.01) s.x = 0;
+        if (Math.abs(s.y) < 0.01) s.y = 0;
+      }
+      caps[k].setAttribute('transform', `translate(${(s.x * R).toFixed(1)} ${(s.y * R).toFixed(1)})`);
+      setText(axisEls[k + 'x'], fmt(s.x)); setText(axisEls[k + 'y'], fmt(s.y));
+    }
+    for (const n of ['l2', 'r2']) {
+      const t = trig[n], target = held[n].size ? 1 : 0;
+      t.v += (target - t.v) * 0.3;
+      if (Math.abs(target - t.v) < 0.01) t.v = target;
+      els[n].forEach(g => g.querySelector('.lvl').style.transform = `scaleY(${t.v.toFixed(3)})`);
+      setText(axisEls[n], t.v.toFixed(2));
+    }
+    setText(axisEls.tp, pad.x === null ? '–' : `${pad.x.toFixed(2)}, ${pad.y.toFixed(2)}`);
+    requestAnimationFrame(frame);
+  }
+  frame();
+
+  /* ---------- light bar color ---------- */
+  const COLORS = [['#2f6bff', 'Blue'], ['#ff3b4e', 'Red'], ['#35d07f', 'Green'], ['#ff5ac8', 'Pink'], ['#ffb020', 'Amber']];
+  const bar = $('#swatches');
+  const setColor = c => {
+    document.documentElement.style.setProperty('--lb', c);
+    $$('#swatches button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === c));
+    try { localStorage.setItem('ds4-lightbar', c); } catch (_) {}
+  };
+  COLORS.forEach(([c, name]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.c = c; b.style.setProperty('--c', c); b.title = name; b.setAttribute('aria-label', name + ' light bar');
+    b.addEventListener('click', () => setColor(c)); bar.append(b);
+  });
+  let saved = null; try { saved = localStorage.getItem('ds4-lightbar'); } catch (_) {}
+  setColor(COLORS.some(([c]) => c === saved) ? saved : COLORS[0][0]);
+})();
+</script>
+</body>
+</html>
