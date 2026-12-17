@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Tidebound Lanternstag</title>
+<meta name="claude:search" content="An original fantasy creature drawn as an animated SVG illustration: a drowned spirit with a glowing jellyfish bell for a head, coral antlers tipped with lanterns, a robe of night sky with a constellation on its chest, and drifting tendrils, hovering over a still moonlit sea with its reflection. Dark, luminous, dreamy art.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#03050f;overflow:hidden}
+svg{display:block;width:100vw;height:100vh}
+.cap{position:fixed;left:0;right:0;bottom:18px;text-align:center;color:#cfe6ff;font-family:Georgia,serif;text-shadow:0 0 12px #000;pointer-events:none}
+.cap b{display:block;font-weight:normal;letter-spacing:.3em;font-size:15px;color:#ffe3a8}
+.cap i{font-size:12px;opacity:.7}
+.bob{animation:bob 6s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-16px)}}
+.sway{transform-box:fill-box;transform-origin:50% 0;animation:sway 5s ease-in-out infinite alternate}
+@keyframes sway{from{transform:rotate(-3.5deg)}to{transform:rotate(3.5deg)}}
+.pulse{animation:pulse 3.2s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:.55}to{opacity:1}}
+.tw{animation:pulse 3s ease-in-out infinite alternate}
+.blink{transform-box:fill-box;transform-origin:center;animation:blink 7s infinite}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.08)}}
+.mote{animation:rise linear infinite}
+@keyframes rise{from{transform:translateY(0);opacity:0}15%{opacity:.9}to{transform:translateY(-220px);opacity:0}}
+.ripple{animation:rip 5s ease-in-out infinite alternate}
+@keyframes rip{to{transform:translateX(14px)}}
+</style>
+</head>
+<body>
+<svg viewBox="0 0 800 1000" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <radialGradient id="bg" cx="50%" cy="34%" r="80%"><stop offset="0" stop-color="#1d2f66"/><stop offset=".5" stop-color="#0b1233"/><stop offset="1" stop-color="#03050f"/></radialGradient>
+ <radialGradient id="halo"><stop offset="0" stop-color="#6fe8ff" stop-opacity=".45"/><stop offset=".5" stop-color="#3b7bd6" stop-opacity=".15"/><stop offset="1" stop-color="#3b7bd6" stop-opacity="0"/></radialGradient>
+ <radialGradient id="moon"><stop offset="0" stop-color="#fff6dc"/><stop offset=".6" stop-color="#e9dcc0"/><stop offset="1" stop-color="#e9dcc0" stop-opacity="0"/></radialGradient>
+ <linearGradient id="bell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8f6ff" stop-opacity=".9"/><stop offset=".55" stop-color="#5aa8e8" stop-opacity=".5"/><stop offset="1" stop-color="#4a3aa8" stop-opacity=".65"/></linearGradient>
+ <linearGradient id="robe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2760"/><stop offset=".6" stop-color="#101840" stop-opacity=".85"/><stop offset="1" stop-color="#101840" stop-opacity="0"/></linearGradient>
+ <linearGradient id="rib" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd9f2"/><stop offset=".5" stop-color="#8fd0ff" stop-opacity=".8"/><stop offset="1" stop-color="#6a7bff" stop-opacity="0"/></linearGradient>
+ <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16285a"/><stop offset="1" stop-color="#03050f"/></linearGradient>
+ <linearGradient id="fadeR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <mask id="rm"><rect x="0" y="770" width="800" height="230" fill="url(#fadeR)"/></mask>
+ <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="soft"><feGaussianBlur stdDeviation="14"/></filter>
+ <filter id="blur2"><feGaussianBlur stdDeviation="2.2"/></filter>
+</defs>
+
+<rect width="800" height="1000" fill="url(#bg)"/>
+<g id="stars"></g>
+<circle cx="150" cy="150" r="90" fill="url(#moon)" opacity=".85"/>
+<circle cx="400" cy="300" r="330" fill="url(#halo)"/>
+<g filter="url(#soft)" opacity=".5"><ellipse cx="200" cy="740" rx="260" ry="26" fill="#6a86c8"/><ellipse cx="620" cy="720" rx="220" ry="20" fill="#5a70b0"/></g>
+
+<!-- sea -->
+<rect y="770" width="800" height="230" fill="url(#sea)"/>
+<g mask="url(#rm)"><use href="#bob" transform="translate(0,1540) scale(1,-1)" opacity=".38" filter="url(#blur2)"/></g>
+<g id="ripples" stroke="#9fd6ff" fill="none" stroke-linecap="round"></g>
+
+<!-- the being -->
+<g id="bob" class="bob"><g id="being">
+ <g id="tendrils"></g>
+ <!-- robe -->
+ <path d="M338,392 C312,470 280,600 250,745 C300,712 340,790 400,748 C460,792 500,712 550,745 C520,600 488,470 462,392 Z" fill="url(#robe)" stroke="#6f8de8" stroke-opacity=".35"/>
+ <g id="chest" filter="url(#glow)"></g>
+ <!-- arms -->
+ <g fill="none" stroke="#0a1030" stroke-linecap="round">
+  <path d="M342,412 C262,444 216,520 206,590" stroke-width="12"/><path d="M458,412 C560,420 618,376 636,318" stroke-width="12"/>
+ </g>
+ <g fill="none" stroke="#8fc4ff" stroke-opacity=".7" stroke-linecap="round" stroke-width="1.6">
+  <path d="M342,412 C262,444 216,520 206,590"/><path d="M458,412 C560,420 618,376 636,318"/>
+  <path d="M206,590 l-8,18 M206,590 l2,20 M206,590 l12,16"/><path d="M636,318 l-14,-14 M636,318 l-4,-18 M636,318 l10,-16"/>
+ </g>
+ <!-- lantern on left hand -->
+ <g class="sway" style="transform-origin:206px 604px"><line x1="206" y1="604" x2="206" y2="640" stroke="#bcd" stroke-width="1.2"/>
+  <circle cx="206" cy="668" r="46" fill="url(#halo)" class="pulse"/>
+  <path d="M192,646 h28 l6,18 -4,26 h-32 l-4,-26 z" fill="#ffe7a0" fill-opacity=".85" stroke="#d6a640" stroke-width="2" filter="url(#glow)"/>
+  <circle cx="206" cy="668" r="6" fill="#fff" class="pulse"/></g>
+ <!-- floating orb on right hand -->
+ <g filter="url(#glow)" class="pulse"><circle cx="640" cy="262" r="26" fill="url(#halo)"/><circle cx="640" cy="262" r="12" fill="#e9f8ff"/><circle cx="635" cy="258" r="12" fill="none" stroke="#bfe6ff" stroke-width="1.4"/></g>
+ <!-- bell head -->
+ <g id="head">
+  <path d="M296,362 C296,226 350,164 400,164 C450,164 504,226 504,362 Q474,388 444,374 Q420,396 400,378 Q380,396 356,374 Q326,388 296,362 Z" fill="url(#bell)" stroke="#d9faff" stroke-opacity=".7" stroke-width="2" filter="url(#glow)"/>
+  <g id="canals" fill="none" stroke="#e8fcff" stroke-opacity=".35" stroke-width="1.4"></g>
+  <g fill="#ffb3e6" fill-opacity=".5" class="pulse" filter="url(#glow)"><ellipse cx="400" cy="258" rx="16" ry="38"/><ellipse cx="400" cy="258" rx="16" ry="38" transform="rotate(90 400 258)"/><ellipse cx="400" cy="258" rx="16" ry="38" transform="rotate(45 400 258)" opacity=".6"/><ellipse cx="400" cy="258" rx="16" ry="38" transform="rotate(-45 400 258)" opacity=".6"/></g>
+  <!-- eyes -->
+  <g class="blink" filter="url(#glow)">
+   <path d="M340,332 q26,-26 52,0 q-26,18 -52,0z" fill="#ffcf6a"/><path d="M408,332 q26,-26 52,0 q-26,18 -52,0z" fill="#ffcf6a"/>
+   <ellipse cx="366" cy="331" rx="4" ry="11" fill="#2a0e00"/><ellipse cx="434" cy="331" rx="4" ry="11" fill="#2a0e00"/>
+  </g>
+ </g>
+ <g id="antlers" fill="none" stroke="#cfeaff" stroke-linecap="round" filter="url(#glow)"></g>
+ <g id="orbs" filter="url(#glow)"></g>
+</g></g>
+
+<g id="motes"></g>
+</svg>
+<div class="cap"><b>THE TIDEBOUND LANTERNSTAG</b><i>A drowned spirit that walks the night tide, lighting a path for ships that never came home.</i></div>
+<script>
+const NS='http://www.w3.org/2000/svg';
+let seed=7;const R=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+const $=id=>document.getElementById(id);
+const add=(p,tag,a,css)=>{const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(css)e.style.cssText=css;p.appendChild(e);return e;};
+// stars
+for(let i=0;i<150;i++){const y=R()*760;add($('stars'),'circle',{cx:R()*800,cy:y,r:.4+R()*1.3,fill:'#fff','fill-opacity':.25+R()*.7,class:R()<.4?'tw':''},`animation-delay:${R()*3}s`);}
+// ripples
+for(let i=0;i<22;i++){const y=785+i*i*.45+R()*8,w=30+R()*120*(1+i/10),x=R()*800;add($('ripples'),'path',{d:`M${x},${y} h${w}`,'stroke-width':.6+i*.07,'stroke-opacity':.12+R()*.2,class:'ripple'},`animation-delay:${-R()*5}s`);}
+// canals in the bell
+for(let i=0;i<9;i++){const x=300+i*25;add($('canals'),'path',{d:`M400,196 C${400+(x-400)*.2},260 ${x},300 ${x+(x-400)*.02},${360+Math.abs(x-400)*-.05}`});}
+// chest constellation
+{const P=[[400,430],[372,470],[430,486],[392,530],[352,566],[446,574],[402,618],[368,664],[436,670]],L=[[0,1],[0,2],[1,3],[2,3],[3,4],[3,5],[3,6],[6,7],[6,8]];
+ L.forEach(([a,b])=>add($('chest'),'line',{x1:P[a][0],y1:P[a][1],x2:P[b][0],y2:P[b][1],stroke:'#bfe6ff','stroke-opacity':.6,'stroke-width':1.2}));
+ P.forEach(([x,y],i)=>add($('chest'),'circle',{cx:x,cy:y,r:i%3?2.6:4.2,fill:i%3?'#fff':'#ffe3a8',class:'tw'},`animation-delay:${i*.35}s`));
+ for(let i=0;i<40;i++){const y=420+R()*320,half=(40+(y-420)*.28);add($('chest'),'circle',{cx:400+(R()*2-1)*half*.9,cy:y,r:.5+R()*.9,fill:'#cfe3ff','fill-opacity':.5+R()*.4,class:'tw'},`animation-delay:${R()*3}s`);}}
+// trailing tendrils (oral arms + robe wisps)
+for(let i=0;i<17;i++){const x0=326+i*9.4,len=360+R()*70+Math.sin(i/16*Math.PI)*60,sw=(R()-.5)*90,x1=x0+sw*.4,x2=x0+sw;
+ const p=add($('tendrils'),'path',{d:`M${x0},380 C${x0+(R()-.5)*30},${380+len*.3} ${x1},${380+len*.6} ${x2},${380+len}`,fill:'none',stroke:'url(#rib)','stroke-width':3+R()*5,'stroke-linecap':'round',opacity:.5+R()*.4,class:'sway'},`animation-duration:${4+R()*3}s;animation-delay:${-R()*5}s`);}
+// antlers
+const orbs=[];
+function branch(g,x,y,a,len,d){const x2=x+Math.cos(a)*len,y2=y+Math.sin(a)*len,k=(R()-.5)*.35*len,cx=(x+x2)/2+Math.cos(a+1.57)*k,cy=(y+y2)/2+Math.sin(a+1.57)*k;
+ add(g,'path',{d:`M${x},${y} Q${cx},${cy} ${x2},${y2}`,'stroke-width':d*.9+.7});
+ if(d<=0){orbs.push([x2,y2,R()<.3]);return;}
+ branch(g,x2,y2,a+(.12+R()*.1)*(R()<.5?-1:1),len*.82,d-1);
+ branch(g,x2,y2,a+(R()<.5?-1:1)*(.55+R()*.35),len*.62,d-1);}
+branch($('antlers'),344,232,-Math.PI*.74,58,4);branch($('antlers'),456,232,-Math.PI*.26,58,4);
+orbs.forEach(([x,y,big],i)=>{add($('orbs'),'circle',{cx:x,cy:y,r:big?5:2.4,fill:big?'#ffe3a8':'#dff6ff',class:'pulse'},`animation-delay:${R()*3}s`);});
+// rising motes
+for(let i=0;i<46;i++){add($('motes'),'circle',{cx:120+R()*560,cy:520+R()*420,r:.8+R()*2,fill:R()<.3?'#ffe3a8':'#a9e6ff',class:'mote'},`animation-duration:${8+R()*10}s;animation-delay:${-R()*14}s`);}
+</script>
+</body>
+</html>
