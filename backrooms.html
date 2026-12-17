@@ -25,7 +25,7 @@ canvas{display:block;width:100vw;height:100vh}
 <div id="ov"><h1>THE BACKROOMS</h1><h2>LEVEL 0 — "THE LOBBY"</h2>
 <p>WASD move · SHIFT sprint · MOUSE look</p><p>F flashlight · C camcorder · R respawn if stuck</p><p style="color:#c66">it hunts by sound — walking is quieter than sprinting</p>
 <p style="opacity:.55;margin-top:18px">headphones recommended</p><div class="go">CLICK TO ENTER</div></div>
-<div id="dead" style="position:fixed;inset:0;background:#000;color:#b22;display:flex;align-items:center;justify-content:center;font-size:clamp(22px,4vw,44px);letter-spacing:.4em;opacity:0;pointer-events:none;z-index:4">IT FOUND YOU</div>
+<div id="dead" style="position:fixed;inset:0;background:#000;color:#b22;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;pointer-events:none;z-index:6;transition:opacity .12s"><div style="font-size:clamp(30px,6vw,70px);letter-spacing:.4em">GAME OVER</div><div style="font-size:14px;letter-spacing:.5em;opacity:.7;margin:10px 0 34px">IT FOUND YOU</div><button id="retry" style="background:none;border:1px solid #b22;color:#e66;padding:10px 28px;letter-spacing:.3em;font-family:inherit;font-size:14px;cursor:pointer">TRY AGAIN</button></div>
 <div id="stam" style="position:fixed;left:16px;bottom:34px;width:110px;height:4px;background:#ffffff22;pointer-events:none"><div id="sb" style="height:100%;width:100%;background:#e8dc9a99"></div></div>
 <div id="hud">LEVEL 0 · NO EXIT FOUND</div><div id="rec"><b>●</b> REC</div><div id="ts"></div><div id="xh"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -190,7 +190,7 @@ addEventListener('keyup',e=>keys[e.code]=0);
 const dom=renderer.domElement,ov=document.getElementById('ov');
 function lookBy(dx,dy){P.yaw-=dx*.0022;P.pitch=Math.max(-1.45,Math.min(1.45,P.pitch-dy*.0022));}
 ov.addEventListener('click',()=>{started=true;ov.style.display='none';initAudio();initMonAudio();try{const r=dom.requestPointerLock();r&&r.catch&&r.catch(()=>{});}catch(e){}});
-document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===dom;if(!locked&&started)ov.style.display='flex',started=false;});
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===dom;if(!locked&&started&&!over)ov.style.display='flex',started=false;});
 document.addEventListener('mousemove',e=>{if(locked)lookBy(e.movementX,e.movementY);else if(drag&&started){lookBy(e.clientX-drag[0],e.clientY-drag[1]);drag=[e.clientX,e.clientY];}});
 dom.addEventListener('pointerdown',e=>{if(!locked)drag=[e.clientX,e.clientY];});addEventListener('pointerup',()=>drag=null);
 function respawn(){for(let t=0;t<200;t++){const i=Math.floor(rnd(-40,40)),j=Math.floor(rnd(-40,40));if(!wallE(i,j)&&!wallS(i,j)&&!wallE(i-1,j)&&!wallS(i,j-1)&&!pillar(i,j)){P.x=i*S+S/2;P.z=j*S+S/2;return;}}}
@@ -216,10 +216,7 @@ function click(v){if(!actx||!noiseBuf)return;const s=actx.createBufferSource();s
 
 let stam=100,exh=false;
 // ================= MONSTER =================
-const skinC=canvas(256,256,(g,w,h)=>{g.fillStyle='hsl(26,11%,44%)';g.fillRect(0,0,w,h);
- for(let i=0;i<40;i++){const x=Math.random()*w,y=Math.random()*h,r=rnd(15,50),gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,Math.random()<.5?'rgba(90,60,70,.25)':'rgba(225,205,185,.18)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,2*r,2*r);}
- g.strokeStyle='rgba(70,60,110,.3)';g.lineWidth=1.2;for(let i=0;i<26;i++){g.beginPath();let x=Math.random()*w,y=Math.random()*h;g.moveTo(x,y);for(let k=0;k<6;k++){x+=rnd(-18,18);y+=rnd(-18,18);g.lineTo(x,y);}g.stroke();}noiseImg(g,w,h,6);});
-const matSkin=new THREE.MeshStandardMaterial({map:T(skinC,[2,2]),bumpMap:T(carpB,[3,3],false),bumpScale:.1,roughness:.62});
+const matSkin=new THREE.MeshPhongMaterial({color:0x010101,specular:0x151515,shininess:14});
 const matEye=new THREE.MeshStandardMaterial({color:0x050505,emissive:0xff2010,emissiveIntensity:.5,roughness:.2});
 const matTooth=new THREE.MeshStandardMaterial({color:0xd8cfae,roughness:.5});
 const mon={g:new THREE.Group(),x:0,z:0,yaw:0,speed:0,state:'roam',path:[],ph:0,chase:0,lost:0,wp:null,bfsT:0,headYaw:0,jawO:0,last:[1,1,1,1]};
@@ -230,7 +227,7 @@ function mk(geo,mat,par,sx,sy,sz,px,py,pz){const m=new THREE.Mesh(geo,mat);m.sca
 const torso=new THREE.Group();mon.g.add(torso);
 mk(sphG,matSkin,torso,.66,.68,1.35,0,0,0);mk(sphG,matSkin,torso,.44,.44,.62,0,.4,.5);mk(sphG,matSkin,torso,.46,.46,.55,0,-.02,-1.0);
 for(let i=0;i<7;i++)mk(sphG,matSkin,torso,.07,.07,.07,0,.58-Math.abs(i-3)*.03,-.9+i*.34);
-mk(sphG,matSkin,mon.g,.26,.28,.45,0,1.52,1.45); // neck
+const neck=mk(sphG,matSkin,mon.g,.26,.28,.45,0,1.52,1.45); // neck
 const head=new THREE.Group();mon.g.add(head);
 const egg=mk(eggG,matSkin,head,.3,.44,.34,0,0,0);
 [-1,1].forEach(s=>mk(sphG,matEye,head,.036,.036,.036,s*.12,.1,.31));
@@ -254,16 +251,18 @@ const angDiff=(a,b)=>{let d=(a-b)%(Math.PI*2);if(d>Math.PI)d-=Math.PI*2;if(d<-Ma
 function animMon(dt){
  const sp=mon.speed,A=Math.min(.72,.3+sp*.09),f=sp>.12?sp*.3/A:0;mon.ph=(mon.ph+f*dt)%1;const ph=mon.ph,k=Math.min(1,sp/2);
  const bob=Math.cos(ph*Math.PI*4)*.05*k,sway=Math.sin(ph*Math.PI*2)*.06*k;
- torso.position.set(0,1.4+bob,0);torso.rotation.set(-.1,0,sway*.5);
+ const eg=grabG*grabG*(3-2*grabG);torso.position.set(0,1.4+bob+.55*eg,-.15*eg);torso.rotation.set(-.1-.5*eg,0,sway*.5);neck.position.set(0,1.52+.55*eg,1.45-.3*eg);neck.rotation.x=-.5*eg;
  const dx=P.x-mon.x,dz=P.z-mon.z,want=Math.max(-.7,Math.min(.7,angDiff(Math.atan2(dx,dz),mon.yaw)));mon.headYaw+=(want-mon.headYaw)*Math.min(1,dt*4);
- head.position.set(sway*.5,1.3+bob*.6,1.85);head.rotation.set(.34+Math.sin(T0*2.1)*.03,mon.headYaw,sway*.3);
- const chasing=mon.state==='chase';mon.jawO+=((chasing?.2+.14*Math.sin(T0*12):.1+.03*Math.sin(T0*1.3))-mon.jawO)*Math.min(1,dt*8);jaw.rotation.x=mon.jawO;
+ head.position.set(sway*.5,1.3+bob*.6+1.0*eg,1.85-.5*eg);head.rotation.set(.34+Math.sin(T0*2.1)*.03+.45*eg,mon.headYaw,sway*.3);
+ const chasing=mon.state==='chase';mon.jawO+=((chasing?.2+.14*Math.sin(T0*12):.1+.03*Math.sin(T0*1.3))-mon.jawO)*Math.min(1,dt*8);jaw.rotation.x=mon.jawO+.55*eg;
  limbs.forEach((L,idx)=>{const s=(ph+L.off)%1;let z,y=0,dxo=0;
   if(s<.6){z=L.rz+A*(1-2*s/.6);}else{const u=(s-.6)/.4,e=u*u*(3-2*u);z=L.rz-A+2*A*e;y=Math.sin(Math.PI*u)*(L.front?.62:.5)*Math.min(1,.3+k);dxo=L.sx*.18*Math.sin(Math.PI*u);}
   if(s<.6&&mon.last[idx]>=.6&&sp>.8){const dm=Math.hypot(P.x-mon.x,P.z-mon.z);thump(Math.max(0,1-dm/26)*(.4+.12*sp),Math.max(-1,Math.min(1,((P.x-mon.x)*Math.cos(P.yaw)-(P.z-mon.z)*Math.sin(P.yaw))*-.05)));}
   mon.last[idx]=s;
-  const F=new THREE.Vector3(L.rx+dxo,y,z),R=L.root.clone();R.y+=bob;const[jt,en]=ik(R,F,L.l1,L.l2,L.pole);
-  place(L.A,R,jt,L.r1);place(L.B,jt,en,L.r2);L.J.position.copy(jt);L.H.position.copy(en);L.H.position.y=Math.max(0,en.y-.02);L.H.rotation.set(s>=.6?-.7*Math.sin(Math.PI*(s-.6)/.4):0,L.sx*.12,0);});
+  const F=new THREE.Vector3(L.rx+dxo,y,z),R=L.root.clone();R.y+=bob;
+  if(L.front&&eg>0){R.y+=.95*eg;R.z-=.35*eg;const wx=P.x-mon.x,wz=P.z-mon.z,c=Math.cos(mon.yaw),sn=Math.sin(mon.yaw),lx=wx*c-wz*sn,lz=wx*sn+wz*c;F.lerp(new THREE.Vector3(lx+L.sx*(.38-.24*Math.min(1,lift/.4)),1.5+.8*lift,lz-.4),eg);}
+  const[jt,en]=ik(R,F,L.l1,L.l2,L.pole);
+  place(L.A,R,jt,L.r1);place(L.B,jt,en,L.r2);L.J.position.copy(jt);L.H.position.copy(en);L.H.position.y=Math.max(0,en.y-.02);L.H.rotation.set((s>=.6?-.7*Math.sin(Math.PI*(s-.6)/.4):0)*(1-eg)+(L.front?1.1*eg:0),L.sx*.12,0);});
  mon.g.position.set(mon.x,0,mon.z);mon.g.rotation.y=mon.yaw;}
 // ---- pathing ----
 const key=(i,j)=>(i+8192)*16384+(j+8192);
@@ -301,14 +300,19 @@ function updateMonster(dt){
  if(dist<1.15&&!dead)caught();
 }
 // ---- death ----
-let dead=false,deadT=0;const deadEl=document.getElementById('dead');
-function caught(){dead=true;deadT=0;screech(1);P.vx=P.vz=0;}
+let dead=false,deadT=0,over=false,grabG=0,lift=0;const deadEl=document.getElementById('dead');
+function caught(){dead=true;deadT=0;mon.hit=false;screech(1);P.vx=P.vz=0;}
 function deadUpdate(dt){deadT+=dt;fear=1;
- const dx=mon.x-P.x,dz=mon.z-P.z,d=Math.hypot(dx,dz)||1,ty=Math.atan2(-dx,-dz),tp=Math.atan2(1.2-EYE,d);
- P.yaw+=angDiff(ty,P.yaw)*Math.min(1,dt*9);P.pitch+=(tp-P.pitch)*Math.min(1,dt*9);
- mon.speed=0;mon.state='chase';
- if(deadT>.9)deadEl.style.opacity=Math.min(1,(deadT-.9)/.7);
- if(deadT>3.4){respawn();spawnMon(18);P.vx=P.vz=0;stam=100;exh=false;dead=false;deadEl.style.opacity=0;}}
+ const dx=P.x-mon.x,dz=P.z-mon.z,d=Math.hypot(dx,dz)||1;
+ mon.yaw+=angDiff(Math.atan2(dx,dz),mon.yaw)*Math.min(1,dt*12);
+ const pull=Math.min(1,Math.max(0,(deadT-.7)/.8)),dT=1.95-.55*pull;if(Math.abs(d-dT)>.02){const m=Math.max(-dt*3,Math.min(d-dT,dt*6));mon.x+=dx/d*m;mon.z+=dz/d*m;}
+ mon.speed=0;mon.state='chase';grabG=Math.min(1,Math.max(0,(deadT-.15)/.45));
+ if(deadT>.6&&!mon.hit){mon.hit=true;thump(1,0);}
+ lift=.4*pull;
+ const hy=1.3+1.0*grabG*grabG*(3-2*grabG)+.2;
+ P.yaw+=angDiff(Math.atan2(-(mon.x-P.x),-(mon.z-P.z)),P.yaw)*Math.min(1,dt*9);P.pitch+=(Math.atan2(hy-EYE-lift,d)-P.pitch)*Math.min(1,dt*9);
+ if(deadT>1.6&&!over){over=true;try{document.exitPointerLock();}catch(e){}deadEl.style.opacity=1;deadEl.style.pointerEvents='auto';}}
+document.getElementById('retry').addEventListener('click',e=>{e.stopPropagation();respawn();spawnMon(18);mon.hit=false;grabG=0;lift=0;P.vx=P.vz=0;stam=100;exh=false;dead=false;over=false;fear=0;deadEl.style.opacity=0;deadEl.style.pointerEvents='none';initAudio();try{const r=dom.requestPointerLock();r&&r.catch&&r.catch(()=>{});}catch(e){}});
 // ---- monster audio ----
 let mA=null;
 function initMonAudio(){if(!actx||!noiseBuf||mA)return;try{const pan=actx.createStereoPanner();pan.connect(mix);
@@ -359,7 +363,7 @@ function frame(){
  flash.intensity=flashOn?14:0;
  // camera
  const sw=Math.sin(P.bob),spd=Math.hypot(P.vx,P.vz);
- const shk=Math.max(0,fear-.45)*(dead?.06:.02);camera.position.set(P.x+(Math.random()-.5)*shk,EYE+Math.abs(Math.sin(P.bob))*.035*Math.min(1,spd/2)+(Math.random()-.5)*shk,P.z+(Math.random()-.5)*shk);
+ const shk=Math.max(0,fear-.45)*(dead?.06:.02);camera.position.set(P.x+(Math.random()-.5)*shk,EYE+lift+Math.abs(Math.sin(P.bob))*.035*Math.min(1,spd/2)+(Math.random()-.5)*shk,P.z+(Math.random()-.5)*shk);
  camera.rotation.set(P.pitch+Math.sin(P.bob*2)*.0025*spd,P.yaw,Math.cos(P.bob)*.004*spd+Math.sin(T0*.3)*.0008);
  camera.fov+=((72+(spd>3.5?6:0))-camera.fov)*Math.min(1,dt*5);camera.updateProjectionMatrix();
  const sx=Math.round(P.x/1.5)*1.5,sz=Math.round(P.z/1.5)*1.5;floor.position.set(sx,0,sz);
