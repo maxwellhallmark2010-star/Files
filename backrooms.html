@@ -95,31 +95,31 @@ function noiseImg(g,w,h,amp,mono=true){const im=g.getImageData(0,0,w,h),d=im.dat
 function T(c,rep,srgb=true){const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(srgb)t.encoding=THREE.sRGBEncoding;if(rep)t.repeat.set(...rep);return t;}
 const wallC=canvas(512,1024,(g,w,h)=>{
  g.fillStyle='hsl(53,44%,56%)';g.fillRect(0,0,w,h);
- for(let x=0;x<w;x+=32){g.fillStyle='rgba(110,92,18,.25)';g.fillRect(x,0,3,h);g.fillStyle='rgba(255,240,150,.1)';g.fillRect(x+3,0,2,h);
+ for(let x=0;x<w;x+=32){g.fillStyle='rgba(110,92,18,.14)';g.fillRect(x,0,3,h);g.fillStyle='rgba(255,240,150,.1)';g.fillRect(x+3,0,2,h);
   for(let y=14;y<h;y+=44){g.fillStyle='rgba(120,100,20,.16)';g.beginPath();g.moveTo(x+16,y-7);g.lineTo(x+22,y);g.lineTo(x+16,y+7);g.lineTo(x+10,y);g.fill();}}
  noiseImg(g,w,h,9);
- for(let i=0;i<7;i++){const x=Math.random()*w,wd=rnd(25,80),ln=rnd(180,640),gr=g.createLinearGradient(0,0,0,ln);gr.addColorStop(0,'rgba(95,60,12,.34)');gr.addColorStop(1,'rgba(95,60,12,0)');g.fillStyle=gr;g.fillRect(x,0,wd,ln);}
- for(let i=0;i<10;i++){const x=Math.random()*w,y=rnd(h*.3,h),r=rnd(25,90),gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(80,60,10,.2)');gr.addColorStop(1,'rgba(80,60,10,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,2*r,2*r);}
- const dg=g.createLinearGradient(0,h*.55,0,h);dg.addColorStop(0,'rgba(60,42,8,0)');dg.addColorStop(1,'rgba(60,42,8,.42)');g.fillStyle=dg;g.fillRect(0,h*.55,w,h*.45);
- for(let i=0;i<220;i++){g.fillStyle=`rgba(30,35,10,${rnd(.1,.4)})`;g.beginPath();g.arc(Math.random()*w,h-rnd(70,260)*Math.random(),rnd(.6,2.6),0,7);g.fill();}
- const ag=g.createLinearGradient(0,0,0,90);ag.addColorStop(0,'rgba(0,0,0,.42)');ag.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=ag;g.fillRect(0,0,w,90);
- g.fillStyle='#4a4026';g.fillRect(0,h-66,w,66);g.fillStyle='#7a6c40';g.fillRect(0,h-66,w,4);g.fillStyle='#2a2414';g.fillRect(0,h-6,w,6);
- for(let i=0;i<400;i++){g.fillStyle=`rgba(0,0,0,${rnd(0,.12)})`;g.fillRect(Math.random()*w,h-66+Math.random()*66,rnd(2,20),1);}});
+ for(let i=0;i<1;i++){const x=Math.random()*w,wd=rnd(25,80),ln=rnd(120,260),gr=g.createLinearGradient(0,0,0,ln);gr.addColorStop(0,'rgba(95,60,12,.08)');gr.addColorStop(1,'rgba(95,60,12,0)');g.fillStyle=gr;g.fillRect(x,0,wd,ln);}
+ for(let i=0;i<2;i++){const x=Math.random()*w,y=rnd(h*.3,h),r=rnd(25,90),gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(80,60,10,.06)');gr.addColorStop(1,'rgba(80,60,10,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,2*r,2*r);}
+ const dg=g.createLinearGradient(0,h*.55,0,h);dg.addColorStop(0,'rgba(60,42,8,0)');dg.addColorStop(1,'rgba(60,42,8,.1)');g.fillStyle=dg;g.fillRect(0,h*.55,w,h*.45);
+ for(let i=0;i<0;i++){g.fillStyle=`rgba(30,35,10,${rnd(.1,.4)})`;g.beginPath();g.arc(Math.random()*w,h-rnd(70,260)*Math.random(),rnd(.6,2.6),0,7);g.fill();}
+ const ag=g.createLinearGradient(0,0,0,90);ag.addColorStop(0,'rgba(0,0,0,.2)');ag.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=ag;g.fillRect(0,0,w,90);
+ g.fillStyle='#6b5f3a';g.fillRect(0,h-66,w,66);g.fillStyle='#9a8c58';g.fillRect(0,h-66,w,4);g.fillStyle='#2a2414';g.fillRect(0,h-6,w,6);
+ for(let i=0;i<0;i++){g.fillStyle=`rgba(0,0,0,${rnd(0,.12)})`;g.fillRect(Math.random()*w,h-66+Math.random()*66,rnd(2,20),1);}});
 const wallB=canvas(512,1024,(g,w,h)=>{g.fillStyle='#808080';g.fillRect(0,0,w,h);for(let x=0;x<w;x+=32){g.fillStyle='#606060';g.fillRect(x,0,3,h);g.fillStyle='#909090';g.fillRect(x+3,0,2,h);}g.fillStyle='#d0d0d0';g.fillRect(0,h-66,w,66);});
-const carpC=canvas(512,512,(g,w,h)=>{g.fillStyle='hsl(42,27%,34%)';g.fillRect(0,0,w,h);
- for(let i=0;i<26;i++){const x=Math.random()*w,y=Math.random()*h,r=rnd(30,120),gr=g.createRadialGradient(x,y,0,x,y,r);const dark=Math.random()<.6;gr.addColorStop(0,dark?'rgba(30,20,5,.28)':'rgba(190,170,110,.14)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,2*r,2*r);}
- for(let i=0;i<9000;i++){g.fillStyle=`rgba(${Math.random()<.5?'20,12,4':'210,185,120'},${rnd(.05,.28)})`;g.fillRect(Math.random()*w,Math.random()*h,rnd(1,3),rnd(1,3));}
- noiseImg(g,w,h,34);});
+const carpC=canvas(512,512,(g,w,h)=>{g.fillStyle='hsl(44,30%,44%)';g.fillRect(0,0,w,h);
+ for(let i=0;i<5;i++){const x=Math.random()*w,y=Math.random()*h,r=rnd(60,140),gr=g.createRadialGradient(x,y,0,x,y,r);const dark=Math.random()<.6;gr.addColorStop(0,dark?'rgba(30,20,5,.06)':'rgba(190,170,110,.06)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,2*r,2*r);}
+ for(let i=0;i<5000;i++){g.fillStyle=`rgba(${Math.random()<.5?'20,12,4':'210,185,120'},${rnd(.03,.12)})`;g.fillRect(Math.random()*w,Math.random()*h,rnd(1,3),rnd(1,3));}
+ noiseImg(g,w,h,20);});
 const carpB=canvas(512,512,(g,w,h)=>{g.fillStyle='#808080';g.fillRect(0,0,w,h);noiseImg(g,w,h,90);});
 const ceilC=canvas(512,512,(g,w,h)=>{const t=128;g.fillStyle='#c9c4a6';g.fillRect(0,0,w,h);
  for(let a=0;a<4;a++)for(let b=0;b<4;b++){g.fillStyle=`hsl(52,${rnd(8,16)}%,${rnd(70,76)}%)`;g.fillRect(a*t+3,b*t+3,t-6,t-6);
-  if(Math.random()<.25){const x=a*t+rnd(20,100),y=b*t+rnd(20,100),r=rnd(15,50),gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(110,80,20,.38)');gr.addColorStop(1,'rgba(110,80,20,0)');g.fillStyle=gr;g.fillRect(a*t,b*t,t,t);}}
- for(let i=0;i<1800;i++){g.fillStyle=`rgba(40,35,20,${rnd(.15,.5)})`;g.fillRect(Math.random()*w,Math.random()*h,1.4,1.4);}
+  if(Math.random()<.03){const x=a*t+rnd(20,100),y=b*t+rnd(20,100),r=rnd(15,50),gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(110,80,20,.38)');gr.addColorStop(1,'rgba(110,80,20,0)');g.fillStyle=gr;g.fillRect(a*t,b*t,t,t);}}
+ for(let i=0;i<1800;i++){g.fillStyle=`rgba(40,35,20,${rnd(.08,.25)})`;g.fillRect(Math.random()*w,Math.random()*h,1.4,1.4);}
  g.fillStyle='#6f6c5a';for(let a=0;a<=4;a++){g.fillRect(a*t-2,0,4,h);g.fillRect(0,a*t-2,w,4);}noiseImg(g,w,h,12);});
 const lampC=canvas(128,64,(g,w,h)=>{g.fillStyle='#d8d6c8';g.fillRect(0,0,w,h);g.fillStyle='#fff';g.fillRect(6,6,w-12,h-12);
  [14,h-26].forEach(y=>{const gr=g.createLinearGradient(0,y,0,y+12);gr.addColorStop(0,'#ffffff');gr.addColorStop(.5,'#ffffff');gr.addColorStop(1,'#ffffff');g.fillStyle='#fff';g.fillRect(6,y,w-12,12);});
  g.fillStyle='rgba(150,148,130,.5)';g.fillRect(6,h/2-1,w-12,2);g.fillRect(w/2-1,6,2,h-12);});
-const aoC=canvas(8,128,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(0,0,0,.62)');gr.addColorStop(.35,'rgba(0,0,0,.2)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,w,h);});
+const aoC=canvas(8,128,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(0,0,0,.3)');gr.addColorStop(.35,'rgba(0,0,0,.08)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,w,h);});
 
 // ================= materials / geometry =================
 const wallTex=T(wallC,[2,1]),carpTex=T(carpC,[300/1.5,300/1.5]),ceilTex=T(ceilC,[300/2.4,300/2.4]);
@@ -131,7 +131,7 @@ const matPillar=new THREE.MeshStandardMaterial({map:wallTex,roughness:.93});
 const matFrame=new THREE.MeshStandardMaterial({color:0x8d8b80,roughness:.6,metalness:.4});
 const matLamp=new THREE.ShaderMaterial({uniforms:{map:{value:T(lampC,null)}},vertexShader:'attribute float aLv;varying vec2 vUv;varying float vL;void main(){vUv=uv;vL=aLv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',fragmentShader:'uniform sampler2D map;varying vec2 vUv;varying float vL;void main(){vec3 c=texture2D(map,vUv).rgb;gl_FragColor=vec4(c*vec3(1.,.94,.74)*vL,1.);}'});
 const matAO=new THREE.MeshBasicMaterial({map:T(aoC,null),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,fog:false});
-scene.fog=new THREE.FogExp2(0x1d1808,.045);
+scene.fog=new THREE.FogExp2(0x2a2410,.034);
 scene.add(new THREE.HemisphereLight(0xe8d890,0x4a3d18,.22));
 
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(300,300).rotateX(-Math.PI/2),matCarp);floor.receiveShadow=true;scene.add(floor);
@@ -156,7 +156,7 @@ function rebuild(ci,cj){
  let nw=0,na=0,np=0,nl=0;colliders=[];lamps=[];
  const addWall=(cx,cz,alongZ,hh)=>{
   dummy.position.set(cx,H/2,cz);dummy.rotation.set(0,alongZ?Math.PI/2:0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();walls.setMatrixAt(nw,dummy.matrix);
-  col.setScalar(.82+.28*h2(nw,cx*7|0,5));walls.setColorAt(nw,col);aOff.array[nw]=hh;nw++;
+  col.setScalar(.93+.1*h2(nw,cx*7|0,5));walls.setColorAt(nw,col);aOff.array[nw]=hh;nw++;
   for(const side of[1,-1]){dummy.position.set(alongZ?cx+side*(.07+.47):cx,.006,alongZ?cz:cz+side*(.07+.47));
    dummy.rotation.set(0,alongZ?(side>0?Math.PI/2:-Math.PI/2):(side>0?0:Math.PI),0);dummy.updateMatrix();aos.setMatrixAt(na++,dummy.matrix);}
   colliders.push(alongZ?[cx-TH/2,cx+TH/2,cz-S/2-TH/2,cz+S/2+TH/2]:[cx-S/2-TH/2,cx+S/2+TH/2,cz-TH/2,cz+TH/2]);};
@@ -246,7 +246,7 @@ function frame(){
  const sx=Math.round(P.x/1.5)*1.5,sz=Math.round(P.z/1.5)*1.5;floor.position.set(sx,0,sz);
  const cx=Math.round(P.x/2.4)*2.4,cz=Math.round(P.z/2.4)*2.4;ceil.position.set(cx,H,cz);
  // render + post
- post.time.value=T0;post.cam.value=camOn?1:0;post.exp.value=1.18;
+ post.time.value=T0;post.cam.value=camOn?1:0;post.exp.value=1.28;
  renderer.setRenderTarget(rtS);renderer.render(scene,camera);
  matBright.uniforms.t.value=rtS.texture;pass(matBright,rtA);
  for(let k=0;k<3;k++){matBlur.uniforms.t.value=rtA.texture;matBlur.uniforms.d.value.set(1.5/rtA.width,0);pass(matBlur,rtB);
