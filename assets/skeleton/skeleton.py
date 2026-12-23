@@ -491,5 +491,9 @@ for o in model:
     me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
     n = bpy.data.objects.new(o.name + "_x", me); col.objects.link(n); baked.append(n)
 for o in col.objects: o.select_set(o in baked)
+for m_ in bpy.data.materials:      # procedural colours do not export to GLB: use the flat base colour
+    b = m_.node_tree.nodes.get("Principled BSDF") if m_.use_nodes else None
+    if b:
+        for link in list(b.inputs["Base Color"].links): m_.node_tree.links.remove(link)
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "skeleton.glb"), export_format="GLB", use_selection=True)
 print("tris", sum(len(p.vertices) - 2 for o in baked for p in o.data.polygons))
