@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wooden Crate</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #2b2e33; overflow: hidden; }
+  canvas { display: block; }
+  #hint { position: fixed; bottom: 12px; left: 0; right: 0; text-align: center;
+          color: #aab; font: 14px system-ui, sans-serif; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="hint">Drag to orbit · scroll to zoom</div>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2b2e33);
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(3.2, 2.4, 3.6);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.5, 0);
+controls.enableDamping = true;
+
+// Lights
+scene.add(new THREE.HemisphereLight(0xdde6ff, 0x3a2e24, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+sun.position.set(4, 6, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 20 });
+scene.add(sun);
+
+// Ground
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(20, 20),
+  new THREE.MeshStandardMaterial({ color: 0x3d4248, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Procedural wood-grain texture (canvas)
+function woodTexture(base, grain) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = base;
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 90; i++) {
+    const y = Math.random() * 256;
+    const amp = 2 + Math.random() * 4;
+    const freq = 0.01 + Math.random() * 0.02;
+    g.strokeStyle = `rgba(${grain}, ${0.05 + Math.random() * 0.18})`;
+    g.lineWidth = 0.6 + Math.random() * 2;
+    g.beginPath();
+    for (let x = 0; x <= 256; x += 4) {
+      const yy = y + Math.sin(x * freq + i) * amp;
+      x === 0 ? g.moveTo(x, yy) : g.lineTo(x, yy);
+    }
+    g.stroke();
+  }
+  // a few knots
+  for (let k = 0; k < 3; k++) {
+    const kx = Math.random() * 256, ky = Math.random() * 256;
+    g.strokeStyle = 'rgba(50,30,15,0.35)';
+    for (let r = 3; r < 14; r += 3) {
+      g.beginPath(); g.ellipse(kx, ky, r * 1.8, r, 0, 0, Math.PI * 2); g.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+const plankTex = woodTexture('#b07a45', '70,40,15');
+const darkTex = woodTexture('#8a5a30', '50,28,10');
+const plankMat = new THREE.MeshStandardMaterial({ map: plankTex, roughness: 0.8 });
+const frameMat = new THREE.MeshStandardMaterial({ map: darkTex, roughness: 0.9 });
+
+const crate = new THREE.Group();
+scene.add(crate);
+
+const W = 1.6, H = 1.2, D = 1.2;        // outer size
+const T = 0.08;                          // plank thickness
+const frame = 0.12;                      // corner post size
+
+function box(w, h, d, mat, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  crate.add(m);
+  return m;
+}
+
+// Bottom boards (3 slats along X)
+const slatGap = 0.02;
+for (let i = 0; i < 3; i++) {
+  const sz = (D - 2 * slatGap) / 3;
+  box(W, T, sz - 0.01, plankMat, 0, T / 2, -D / 2 + slatGap + sz / 2 + i * sz);
+}
+
+// Four walls: planks stacked vertically
+const wallPlanks = 4;
+const ph = (H - T) / wallPlanks;
+for (let j = 0; j < wallPlanks; j++) {
+  const y = T + ph / 2 + j * ph;
+  // front & back (along X)
+  box(W, ph - 0.02, T, plankMat, 0, y, D / 2 - T / 2);
+  box(W, ph - 0.02, T, plankMat, 0, y, -D / 2 + T / 2);
+  // left & right (along Z), shorter to fit between front/back
+  box(T, ph - 0.02, D - 2 * T, plankMat, W / 2 - T / 2, y, 0);
+  box(T, ph - 0.02, D - 2 * T, plankMat, -W / 2 + T / 2, y, 0);
+}
+
+// Corner posts
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  box(frame, H, frame, frameMat, sx * (W / 2 - frame / 2), H / 2, sz * (D / 2 - frame / 2));
+}
+
+// Top cross-battens
+for (const sz of [-1, 1]) {
+  box(W + 0.04, 0.06, 0.1, frameMat, 0, H + 0.03, sz * (D / 2 - 0.12));
+}
+// Metal-ish corner brackets (dark) on the top battens
+const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: 0.7, roughness: 0.4 });
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  box(0.14, 0.03, 0.14, iron, sx * (W / 2 - 0.12), H + 0.005, sz * (D / 2 - 0.12));
+}
+
+// Gentle float / slow turn so it reads as a 3D object
+crate.position.y = 0;
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
