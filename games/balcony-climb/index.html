@@ -1,20 +1,14 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Balcony Climb</title>
-<meta name="claude:search" content="A small 3D climbing game on an evening balcony floating over a void. Climb the black railing, drop to the grey ledge, hang and shimmy all the way around, and restart if you fall. Keyboard and touch controls.">
+<meta name="claude:search" content="A small 3D climbing game on an apartment balcony above a sidewalk and road at dusk. Climb the black railing, drop to the grey ledge, hang and shimmy around it, and restart if you fall. Keyboard and mouse controls.">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#07070d;color:#f2efe9;font:15px/1.4 system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
 canvas{display:block}
 #hint{position:fixed;left:0;right:0;top:10px;text-align:center;padding:0 12px;text-shadow:0 1px 4px #000;pointer-events:none}
-#stick{position:fixed;left:18px;bottom:18px;width:120px;height:120px;border-radius:50%;background:#ffffff1c;border:1px solid #ffffff44}
-#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#ffffff66}
-#btns{position:fixed;right:18px;bottom:18px;display:flex;gap:12px;align-items:flex-end}
-button{width:76px;height:76px;border-radius:50%;border:1px solid #ffffff55;background:#ffffff22;color:inherit;font:600 14px system-ui;touch-action:none}
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;display:flex;align-items:center;justify-content:center;font-size:20px}
 </style></head><body>
 <div id="hint">Loading…</div>
-<div id="stick"><div id="knob"></div></div>
-<div id="btns"><button id="drop">Drop</button><button id="act">Climb</button></div>
 <div id="fade">You fell. Restarting…</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
@@ -25,37 +19,88 @@ const clamp=THREE.MathUtils.clamp, lerp=THREE.MathUtils.lerp, ease=t=>t*t*(3-2*t
 
 // ---------- scene ----------
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.toneMapping=THREE.ACESFilmicToneMapping;document.body.prepend(R.domElement);
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b0a14);scene.fog=new THREE.Fog(0x0b0a14,9,22);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b0a14);scene.fog=new THREE.Fog(0x0b0a14,16,38);
 const cam=new THREE.PerspectiveCamera(45,1,.05,60);
 const resize=()=>{R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};addEventListener('resize',resize);resize();
 scene.add(new THREE.HemisphereLight(0x8c96d8,0x2a1c18,1.1));
-const sun=new THREE.DirectionalLight(0xffb27a,2.2);sun.position.set(3,4,3.5);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.001;
-Object.assign(sun.shadow.camera,{left:-3,right:3,top:3,bottom:-3});scene.add(sun);
+const sun=new THREE.DirectionalLight(0xffb27a,2.2);sun.position.set(3,4,3.5);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.001;
+sun.position.multiplyScalar(2.5);Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8,far:40});scene.add(sun);
 const rim=new THREE.DirectionalLight(0x6f86ff,1);rim.position.set(-4,1,-3);scene.add(rim);
 for(const [x,y,z,p] of [[.32,1.7,-.65,3],[-1,2,-.6,1.6],[1,2,-.6,1.6]]){const l=new THREE.PointLight(0xff9c45,p,5);l.position.set(x,y,z);scene.add(l)}
+// ---------- the rest of the building, the sidewalk and the road ----------
+const GROUND=-6;
+const std=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.85,...o});
+const block=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.receiveShadow=true;o.castShadow=true;scene.add(o);return o};
+function tex(size,paint,rx,ry){const c=document.createElement('canvas');c.width=c.height=size;paint(c.getContext('2d'),size);
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
+const speck=(g,n,base,v)=>{g.fillStyle=base;g.fillRect(0,0,n,n);for(let i=0;i<2500;i++){g.fillStyle=`rgba(${v},${Math.random()*.12})`;g.fillRect(Math.random()*n,Math.random()*n,3,3)}};
+const bricks=(rx,ry)=>std(0xffffff,{map:tex(256,(g,n)=>{g.fillStyle='#8f8172';g.fillRect(0,0,n,n);const cols=['#7c3524','#8c3d29','#9b4830','#6f2e20'];
+  for(let r=0;r<8;r++)for(let i=-1;i<4;i++){g.fillStyle=cols[(r*3+i*5+8)%4];g.fillRect(i*64+(r%2?32:0)+2,r*32+2,60,28)}},rx,ry)});
+const B={w:9,top:4.6,front:-1.06,depth:3.4},bh=B.top-GROUND;
+const facade=bricks(B.w/.93,bh/.81),sides=bricks(B.depth/.93,bh/.81);
+block(B.w,bh,B.depth,0,GROUND+bh/2,B.front-B.depth/2,[sides,sides,std(0x2a2628),sides,facade,facade]);
+const stone=std(0x9d968a),teal=std(0x14494b),lit=std(0xffc478,{emissive:0xffa040,emissiveIntensity:.7}),dark=std(0x1b2233,{roughness:.2,metalness:.4});
+block(B.w+.3,.28,B.depth+.3,0,B.top+.1,B.front-B.depth/2,stone);block(B.w+.12,.16,.14,0,GROUND+2.75,B.front+.03,stone);
+function windowAt(x,y,on){const z=B.front+.02;block(.86,1.12,.05,x,y,z,on?lit:dark);
+  for(const dx of[-.45,0,.45])block(.06,1.18,.08,x+dx,y,z+.02,teal);for(const dy of[-.57,0,.57])block(.96,.06,.08,x,y+dy,z+.02,teal);
+  block(1.12,.09,.22,x,y-.64,z+.06,stone);block(1.04,.1,.12,x,y+.66,z+.02,stone)}
+let k=0;for(const y of[3.45,.95,-1.75,-4.55])for(const x of[-3.4,-1.7,0,1.7,3.4]){
+  if(Math.abs(x)<2.2&&y>-.5&&y<2)continue;          // the balcony is here
+  if(y>2&&Math.abs(x)<2)continue;if(y<-4&&x===0)continue;windowAt(x,y,(k++*7)%5<2)}
+windowAt(-.85,3.45,true);windowAt(.85,3.45,false);
+block(1.3,2.3,.08,0,GROUND+1.15,B.front+.02,teal);block(1.56,.14,.2,0,GROUND+2.38,B.front+.06,stone);
+for(const x of[-.32,.32])block(.46,.8,.04,x,GROUND+1.55,B.front+.07,lit);
+// sidewalk slabs, curb, road with lane markings
+const SW=2.6,walkZ=B.front+SW;
+const paving=std(0xffffff,{map:tex(128,(g,n)=>{speck(g,n,'#8b8780','20,20,20');g.strokeStyle='#55524d';g.lineWidth=3;g.strokeRect(0,0,n,n)},12/.65,SW/.65)});
+block(12,.18,SW,0,GROUND-.09,B.front+SW/2,[stone,stone,paving,stone,stone,stone]);
+block(12,.22,.18,0,GROUND-.08,walkZ+.09,std(0xb4aea2));
+const RW=4.6,asphalt=std(0xffffff,{map:tex(256,(g,n)=>speck(g,n,'#2b2c30','170,170,180'),8,3)});
+block(12,.14,RW,0,GROUND-.19,walkZ+.18+RW/2,asphalt);
+for(let x=-5.2;x<6;x+=1.6)block(.8,.012,.11,x,GROUND-.115,walkZ+.18+RW/2,std(0xd9a62e));
+for(const z of[walkZ+.42,walkZ+RW-.06])block(12,.012,.08,0,GROUND-.115,z,std(0xcfcfc8));
+block(12,1,SW+RW+.18,0,GROUND-.77,B.front+(SW+RW+.18)/2,std(0x141216));
+const lamp=new THREE.PointLight(0xffc27a,14,9);lamp.position.set(0,GROUND+2.6,.2);scene.add(lamp);
+
 // motes drifting in the void (they make falling readable)
 const N=500,mp=new Float32Array(N*3);for(let i=0;i<N;i++)mp.set([(Math.random()-.5)*16,(Math.random()-.5)*16,(Math.random()-.5)*16],i*3);
 const mg=new THREE.BufferGeometry();mg.setAttribute('position',new THREE.BufferAttribute(mp,3));
 const motes=new THREE.Points(mg,new THREE.PointsMaterial({color:0xaab4ff,size:.025,transparent:true,opacity:.7}));scene.add(motes);
 
-// ---------- climber: joints are points, limbs are solved with two-bone IK ----------
-const M=c=>new THREE.MeshStandardMaterial({color:c,roughness:.75});
-const skin=M(0xd99a6c),shirt=M(0xc2432f),pants=M(0x2f4b73),shoe=M(0x2a1d17),hair=M(0x3a2214),pack=M(0x4f6b3a);
-const man=new THREE.Group();scene.add(man);
-const add=m=>{m.castShadow=true;man.add(m);return m};
-const bone=(r,mat)=>{const g=add(new THREE.Group());const c=new THREE.Mesh(new THREE.CylinderGeometry(r*.85,r,1,10),mat);c.castShadow=true;g.add(c);
-  const a=add(new THREE.Mesh(new THREE.SphereGeometry(r,10,8),mat)),b=add(new THREE.Mesh(new THREE.SphereGeometry(r*.85,10,8),mat));
-  return (p,q)=>{const d=q.clone().sub(p),L=d.length();g.position.copy(p).addScaledVector(d,.5);g.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());g.scale.y=L;a.position.copy(p);b.position.copy(q)}};
-const torso=bone(.13,shirt),hips=bone(.095,pants),neck=bone(.045,skin);
-const limbs=[0,1].map(()=>({ua:bone(.055,shirt),fa:bone(.043,skin),th:bone(.075,pants),sh:bone(.056,pants),
-  hand:add(new THREE.Mesh(new THREE.SphereGeometry(.048,10,8),skin)),foot:add(new THREE.Mesh(new THREE.BoxGeometry(.11,.07,.19),shoe))}));
-const head=add(new THREE.Group());{const h=(g,m,x,y,z)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;head.add(o)};
-  h(new THREE.SphereGeometry(.125,18,14),skin,0,0,0);h(new THREE.SphereGeometry(.134,18,14,0,6.3,0,1.45),hair,0,.008,-.012);
-  for(const x of[-.043,.043])h(new THREE.SphereGeometry(.014,8,6),shoe,x,.005,.118)}
-const bag=add(new THREE.Mesh(new THREE.BoxGeometry(.24,.3,.12),pack));
+// ---------- climber: the player_boy model; limbs bend at elbow and knee ----------
+const SCALE=.95, man=new THREE.Group();scene.add(man);
 function ik(root,target,a,b,pole){const d=target.clone().sub(root);let L=clamp(d.length(),.05,a+b-.002);d.normalize();
   const x=(a*a-b*b+L*L)/(2*L),h=Math.sqrt(Math.max(0,a*a-x*x));const p=pole.clone().addScaledVector(d,-pole.dot(d)).normalize();
   return [root.clone().addScaledVector(d,x).addScaledVector(p,h),root.clone().addScaledVector(d,L)]}
+let torsoM,headM,arms=[],legs=[],armLen=.5,legLen=.79;
+// copy a part's meshes into the group, expressed relative to its joint
+function part(node,skip=[]){const out=new THREE.Group(),inv=node.matrixWorld.clone().invert();
+  const visit=o=>{if(skip.includes(o.name))return;if(o.isMesh){const g=o.geometry.clone().applyMatrix4(inv.clone().multiply(o.matrixWorld)).scale(SCALE,SCALE,SCALE);
+      const m=new THREE.Mesh(g,o.material);m.castShadow=true;m.frustumCulled=false;out.add(m)}o.children.forEach(visit)};
+  visit(node);man.add(out);return out}
+function limb(node){const g=part(node);let low=0;g.children.forEach(m=>{m.geometry.computeBoundingBox();low=Math.min(low,m.geometry.boundingBox.min.y);m.userData.rest=m.geometry.attributes.position.array.slice();m.userData.n=m.geometry.attributes.normal?.array.slice()});
+  return {g,len:-low}}
+function buildClimber(model){model.updateMatrixWorld(true);const get=n=>model.getObjectByName(n),names=['Head','Arm_L','Arm_R','Leg_L','Leg_R'];
+  const torso=get('Torso'),root=get('Leg_L');torsoM=part(torso,names);
+  const at=(n,o)=>get(n).getWorldPosition(V()).sub(o).multiplyScalar(SCALE);
+  const tp=torso.getWorldPosition(V()),hipY=root.getWorldPosition(V()).y;
+  torsoM.userData.rise=(tp.y-hipY)*SCALE;
+  headM=part(get('Head'));headM.userData.off=at('Head',tp);
+  arms=['Arm_L','Arm_R'].map(n=>({...limb(get(n)),off:at(n,tp)}));
+  legs=['Leg_L','Leg_R'].map(n=>({...limb(get(n)),x:Math.abs(at(n,tp).x)}));
+  armLen=arms[0].len;legLen=legs[0].len}
+// rotation that points a hanging limb (down) along d, given the body's facing, without twisting
+const qa=new THREE.Quaternion(),qb=new THREE.Quaternion(),qy=new THREE.Quaternion(),UP=V(0,1,0);
+function aim(d,yaw){qy.setFromAxisAngle(UP,yaw);const l=d.clone().normalize().applyQuaternion(qy.clone().invert());
+  qa.setFromAxisAngle(V(1,0,0),Math.atan2(-l.z,-l.y));qb.setFromAxisAngle(V(0,0,1),Math.asin(clamp(l.x,-1,1)));
+  return qy.clone().multiply(qa).multiply(qb)}
+// bend the meshes around the middle joint
+function skin(l,root,mid,end,yaw){const q1=aim(mid.clone().sub(root),yaw),q2=aim(end.clone().sub(mid),yaw),half=l.len/2,v=V(),w=V(),n1=V(),n2=V();
+  for(const m of l.g.children){const r=m.userData.rest,nr=m.userData.n,pos=m.geometry.attributes.position,nor=m.geometry.attributes.normal;
+    for(let i=0;i<pos.count;i++){const y=r[i*3+1],k=ease(clamp((-y-half+.05)/.1,0,1));
+      v.set(r[i*3],y,r[i*3+2]).applyQuaternion(q1).add(root);w.set(r[i*3],y+half,r[i*3+2]).applyQuaternion(q2).add(mid);v.lerp(w,k);pos.setXYZ(i,v.x,v.y,v.z);
+      if(nr){n1.fromArray(nr,i*3).applyQuaternion(q1);n2.fromArray(nr,i*3).applyQuaternion(q2);n1.lerp(n2,k).normalize();nor.setXYZ(i,n1.x,n1.y,n1.z)}}
+    pos.needsUpdate=true;if(nr)nor.needsUpdate=true}}
 // a pose: hip and chest points, facing yaw, two hand and two foot targets
 const newPose=()=>({hip:V(),chest:V(),yaw:0,h:[V(),V()],f:[V(),V()]});
 const copyPose=(a,b)=>{a.hip.copy(b.hip);a.chest.copy(b.chest);a.yaw=b.yaw;for(const i of[0,1]){a.h[i].copy(b.h[i]);a.f[i].copy(b.f[i])}return a};
@@ -64,36 +109,37 @@ function mix(o,a,b,t){o.hip.lerpVectors(a.hip,b.hip,t);o.chest.lerpVectors(a.che
 function draw(p){
   const fw=V(Math.sin(p.yaw),0,Math.cos(p.yaw)),rt=V(-fw.z,0,fw.x);  // rt = climber's right
   const up=p.chest.clone().sub(p.hip).normalize();
-  torso(p.hip,p.chest);hips(p.hip.clone().addScaledVector(rt,-.09),p.hip.clone().addScaledVector(rt,.09));
-  const hp=p.chest.clone().addScaledVector(up,.24);neck(p.chest,hp);head.position.copy(hp);head.rotation.set(0,p.yaw,0);
-  bag.position.copy(p.hip).lerp(p.chest,.6).addScaledVector(fw,-.17);bag.rotation.set(0,p.yaw,0);
-  limbs.forEach((l,i)=>{const s=i?1:-1;
-    const sh=p.chest.clone().addScaledVector(rt,s*.19),hj=p.hip.clone().addScaledVector(rt,s*.095);
-    const [el,hand]=ik(sh,p.h[i],.3,.29,rt.clone().multiplyScalar(s).addScaledVector(fw,-.5).add(V(0,-.3,0)));
-    l.ua(sh,el);l.fa(el,hand);l.hand.position.copy(hand);
-    const [kn,foot]=ik(hj,p.f[i],.39,.39,fw.clone().addScaledVector(rt,s*.25));
-    l.th(hj,kn);l.sh(kn,foot);l.foot.position.copy(foot).addScaledVector(fw,.04);l.foot.rotation.set(0,p.yaw,0)});
+  const z=fw.clone().addScaledVector(up,-fw.dot(up)).normalize(),x=up.clone().cross(z);
+  torsoM.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,up,z));
+  torsoM.position.copy(p.hip).addScaledVector(up,torsoM.userData.rise);
+  const onTorso=o=>o.clone().applyQuaternion(torsoM.quaternion).add(torsoM.position);
+  headM.position.copy(onTorso(headM.userData.off));headM.quaternion.setFromAxisAngle(UP,p.yaw);
+  for(const i of[0,1]){const s=i?1:-1;
+    const a=arms[i],sh=onTorso(a.off),[el,hand]=ik(sh,p.h[i],a.len/2,a.len/2,rt.clone().multiplyScalar(s).addScaledVector(fw,-.5).add(V(0,-.3,0)));
+    skin(a,sh,el,hand,p.yaw);
+    const l=legs[i],hj=p.hip.clone().addScaledVector(rt,s*l.x),[kn,foot]=ik(hj,p.f[i],l.len/2,l.len/2,fw.clone().addScaledVector(rt,s*.25));
+    skin(l,hj,kn,foot,p.yaw)}
 }
 
 // ---------- the ledge as one loop (seen from outside, s grows to the climber's screen right) ----------
-const X=1.81,ZF=1.01,ZB=-1.17,EDGE=.015,DECK=.055,RAILY=1.02;
-const SIDES=[{a:V(-X,0,ZF),b:V(X,0,ZF),n:V(0,0,1)},{a:V(X,0,ZF),b:V(X,0,ZB),n:V(1,0,0)},{a:V(X,0,ZB),b:V(-X,0,ZB),n:V(0,0,-1)},{a:V(-X,0,ZB),b:V(-X,0,ZF),n:V(-1,0,0)}];
+const X=1.81,ZF=1.01,ZB=-.92,EDGE=.015,DECK=.055,RAILY=1.02;
+const SIDES=[{a:V(-X,0,ZB),b:V(-X,0,ZF),n:V(-1,0,0)},{a:V(-X,0,ZF),b:V(X,0,ZF),n:V(0,0,1)},{a:V(X,0,ZF),b:V(X,0,ZB),n:V(1,0,0)}];
 let LOOP=0;for(const s of SIDES){s.len=s.a.distanceTo(s.b);s.s0=LOOP;LOOP+=s.len}
-const wrap=s=>((s%LOOP)+LOOP)%LOOP;
+const wrap=s=>clamp(s,0,LOOP);
 const side=s=>{s=wrap(s);return SIDES.findLast(o=>s>=o.s0)};
 const edgeAt=s=>{const o=side(s);return o.a.clone().lerp(o.b,(wrap(s)-o.s0)/o.len).setY(EDGE)};
 function normalAt(s){const n=V();for(let k=-4;k<=4;k++)n.add(side(s+k*.06).n);return n.normalize()}
 // rails on the deck: front, right, left (the back is the wall)
-const RAILS=[{n:V(0,0,1),at:.91,side:0,min:-1.55,max:1.55},{n:V(1,0,0),at:1.7,side:1,min:-.7,max:.75},{n:V(-1,0,0),at:1.7,side:3,min:-.7,max:.75}];
+const RAILS=[{n:V(0,0,1),at:.91,side:1,min:-1.55,max:1.55},{n:V(1,0,0),at:1.7,side:2,min:-.7,max:.75},{n:V(-1,0,0),at:1.7,side:0,min:-.7,max:.75}];
 const along=(r,p)=>r.n.z?p.x:p.z, onRail=(r,u,out=0,y=0)=>r.n.z?V(u,y,r.at+out):V(r.n.x*(r.at+out),y,u);
 const SOLIDS=[[.62,.25,.34],[1.22,.08,.27],[.22,-.2,.27],[-.55,.18,.3],[-1.4,-.5,.22],[-1.42,.55,.2],[-1.05,.66,.13],[1.4,-.55,.24],[.35,-.66,.15]];
 
 // ---------- poses ----------
 function standPose(p,pos,yaw,walk,speed,t){
   const fw=V(Math.sin(yaw),0,Math.cos(yaw)),rt=V(-fw.z,0,fw.x),bob=Math.abs(Math.sin(walk))*.035*speed+Math.sin(t*2)*.004;
-  p.yaw=yaw;p.hip.copy(pos).add(V(0,.76+bob,0));p.chest.copy(p.hip).add(V(0,.43,0)).addScaledVector(fw,.05*speed);
+  p.yaw=yaw;p.hip.copy(pos).add(V(0,legLen-.015+bob,0));p.chest.copy(p.hip).add(V(0,.43,0)).addScaledVector(fw,.05*speed);
   for(const i of[0,1]){const s=i?1:-1,sw=Math.sin(walk+(i?Math.PI:0))*speed;
-    p.f[i].copy(pos).addScaledVector(rt,s*.11).addScaledVector(fw,sw*.27).add(V(0,.05+Math.max(0,Math.cos(walk+(i?Math.PI:0)))*.13*speed,0));
+    p.f[i].copy(pos).addScaledVector(rt,s*.11).addScaledVector(fw,sw*.27).add(V(0,.01+Math.max(0,Math.cos(walk+(i?Math.PI:0)))*.13*speed,0));
     p.h[i].copy(p.hip).addScaledVector(rt,s*.28).addScaledVector(fw,-sw*.22).add(V(0,-.08,0))}
   return p}
 function perchPose(p,r,u,t){
@@ -105,7 +151,7 @@ function perchPose(p,r,u,t){
 function hangPose(p,s,hl,hr,sway,t){
   const n=normalAt(s),e=edgeAt(s),fw=n.clone().negate(),rt=V(-fw.z,0,fw.x),breathe=Math.sin(t*2.2)*.012;
   p.yaw=Math.atan2(fw.x,fw.z);
-  p.chest.copy(e).addScaledVector(n,.2).addScaledVector(rt,sway*.25).add(V(0,-.45+breathe,0));
+  p.chest.copy(e).addScaledVector(n,.2).addScaledVector(rt,sway*.25).add(V(0,-armLen*.86+breathe,0));
   p.hip.copy(p.chest).addScaledVector(n,.03+Math.sin(t*1.3)*.015).addScaledVector(rt,sway*.45).add(V(0,-.43,0));
   [hl,hr].forEach((h,i)=>{p.h[i].copy(edgeAt(h.s)).addScaledVector(normalAt(h.s),.015);p.h[i].y+=Math.sin(h.lift*Math.PI)*.09});
   for(const i of[0,1]){const sd=i?1:-1;p.f[i].copy(p.hip).addScaledVector(rt,sd*(.1+Math.sin(t*1.9+i*2)*.012)+sway*(.4+i*.08)).addScaledVector(n,.02+Math.sin(t*1.6+i*2.4)*.05).add(V(0,-.72+i*.03,0))}
@@ -131,7 +177,7 @@ function climbUp(r){G.rail=r;G.u=clamp(along(r,G.pos),r.min,r.max);
   play([[grab,.3],[vault,.35,.1],[perchPose(newPose(),r,G.u,0),.35]],()=>G.state='perch')}
 function jumpToLedge(){const r=G.rail,o=SIDES[r.side];
   const edge=onRail(r,G.u,0,0); G.s=o.s0+clamp(edge.clone().sub(o.a).dot(o.b.clone().sub(o.a).normalize()),HW+.05,o.len-HW-.05);
-  hands[0].s=G.s-HW;hands[1].s=G.s+HW;hands.forEach(h=>{h.moving=false;h.lift=0});
+  G.s=clamp(G.s,HW+.06,LOOP-HW-.06);hands[0].s=G.s-HW;hands[1].s=G.s+HW;hands.forEach(h=>{h.moving=false;h.lift=0});
   const fw=r.n,rt=V(-fw.z,0,fw.x);
   const leap=perchPose(newPose(),r,G.u,0);leap.hip.addScaledVector(fw,.45).y+=.12;leap.chest.addScaledVector(fw,.45).y+=.1;
   for(const i of[0,1]){leap.f[i].addScaledVector(fw,.4).y+=.1;leap.h[i].copy(leap.chest).addScaledVector(rt,(i?1:-1)*.35).y+=.3}
@@ -149,28 +195,23 @@ function stepDown(){const r=G.rail,p=onRail(r,G.u,-.36,DECK),yaw=Math.atan2(-r.n
   play([[standPose(newPose(),p,yaw,0,0,0),.5,.25]],()=>{G.pos.copy(p);G.yaw=yaw;G.state='walk'})}
 function letGo(){const n=G.state==='perch'?G.rail.n.clone():normalAt(G.s);G.state='fall';G.fall=0;G.anim=null;G.vel.copy(n).multiplyScalar(G.rail&&pose.hip.y>1?1.4:.45);G.vel.y=-.2;copyPose(target,pose)}
 
-// ---------- input ----------
-const keys=new Set(),stick={x:0,y:0,id:null};let wantAct=false,wantDrop=false;
+// ---------- input: keyboard and mouse ----------
+const keys=new Set();let wantAct=false,wantDrop=false;
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k===' '||k.startsWith('arrow'))e.preventDefault();if(!e.repeat){if(k===' '||k==='e')wantAct=true;if(k==='q'||k==='shift')wantDrop=true}keys.add(k)});
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>keys.clear());
-$('act').onpointerdown=e=>{e.preventDefault();wantAct=true};$('drop').onpointerdown=e=>{e.preventDefault();wantDrop=true};
-const st=$('stick'),knob=$('knob');
-const moveStick=e=>{const r=st.getBoundingClientRect();let x=(e.clientX-r.left-60)/45,y=(e.clientY-r.top-60)/45;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}stick.x=x;stick.y=y;knob.style.transform=`translate(${x*35}px,${y*35}px)`};
-st.onpointerdown=e=>{stick.id=e.pointerId;st.setPointerCapture(e.pointerId);moveStick(e)};st.onpointermove=e=>{if(e.pointerId===stick.id)moveStick(e)};
-st.onpointerup=st.onpointercancel=()=>{stick.id=null;stick.x=stick.y=0;knob.style.transform=''};
 let look=null;const cv=R.domElement;
 cv.onpointerdown=e=>{look={id:e.pointerId,x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)};
-cv.onpointermove=e=>{if(look?.id!==e.pointerId)return;camYaw-=(e.clientX-look.x)*.006;camPitch=clamp(camPitch+(e.clientY-look.y)*.004,-.35,1.1);look.x=e.clientX;look.y=e.clientY;dragged=2.5};
+cv.onpointermove=e=>{if(look?.id!==e.pointerId)return;camYaw=clamp(camYaw-(e.clientX-look.x)*.006,-1.5,1.5);camPitch=clamp(camPitch+(e.clientY-look.y)*.004,-.35,1.1);look.x=e.clientX;look.y=e.clientY;dragged=2.5};
 cv.onpointerup=cv.onpointercancel=()=>look=null;
-addEventListener('wheel',e=>camDist=clamp(camDist+e.deltaY*.003,2.4,8),{passive:true});
+addEventListener('wheel',e=>camDist=clamp(camDist+e.deltaY*.003,2.4,12),{passive:true});
 const axis=(neg,pos)=>(pos.some(k=>keys.has(k))?1:0)-(neg.some(k=>keys.has(k))?1:0);
 
 // ---------- update ----------
-const hint=$('hint'),actB=$('act'),dropB=$('drop');let shown='';
-function ui(text,act,drop){const k=text+act+drop;if(k===shown)return;shown=k;hint.textContent=text;actB.textContent=act||'·';actB.style.opacity=act?1:.3;dropB.textContent=drop||'·';dropB.style.opacity=drop?1:.3}
+const hint=$('hint');let shown='';
+function ui(text){if(text!==shown)hint.textContent=shown=text}
 function update(dt){
   time+=dt;dragged-=dt;
-  const ix=clamp(axis(['a','arrowleft'],['d','arrowright'])+stick.x,-1,1),iy=clamp(axis(['s','arrowdown'],['w','arrowup'])-stick.y,-1,1);
+  const ix=axis(['a','arrowleft'],['d','arrowright']),iy=axis(['s','arrowdown'],['w','arrowup']);
   const act=wantAct,drop=wantDrop;wantAct=wantDrop=false;
   if(G.state==='walk'){
     const f=V(-Math.sin(camYaw),0,-Math.cos(camYaw)),r=V(-f.z,0,f.x),m=f.multiplyScalar(iy).addScaledVector(r,ix);const l=Math.min(1,m.length());
@@ -180,31 +221,39 @@ function update(dt){
     for(const [x,z,rad] of SOLIDS){const dx=G.pos.x-x,dz=G.pos.z-z,d=Math.hypot(dx,dz),min=rad+.14;if(d<min&&d>1e-4){G.pos.x=x+dx/d*min;G.pos.z=z+dz/d*min}}
     G.pos.x=clamp(G.pos.x,-1.55,1.55);G.pos.z=clamp(G.pos.z,-.72,.76);
     standPose(pose,G.pos,G.yaw,G.walk,G.speed,time);
-    const near=nearRail();ui(near?'Press Climb (Space) to get up on the railing':'Walk to the black railing. Stick or WASD to move, drag to look.',near?'Climb':'','');
+    const near=nearRail();ui(near?'Space: climb onto the railing':'WASD or arrows: move. Walk to the black railing. Drag: look. Scroll: zoom.');
     if(act&&near)climbUp(near);
   }else if(G.state==='perch'){
     const r=G.rail,rt=V(-r.n.z,0,r.n.x);
     const dir=r.n.z?rt.x:rt.z;G.u=clamp(G.u+ix*dir*.45*dt,r.min,r.max);
     perchPose(pose,r,G.u,time);if(Math.abs(ix)>.1){const k=Math.sin(time*9)*.04;pose.f[0].y+=Math.max(0,k);pose.f[1].y+=Math.max(0,-k)}
-    ui('On the railing. Jump down to the grey ledge, or step back to the deck.','Jump','Back');
+    ui('Space: jump down to the grey ledge. Q or S: step back.');
     if(act)jumpToLedge();else if(drop||iy<-.6)stepDown();
   }else if(G.state==='hang'){
-    const move=Math.abs(ix)>.15?ix:0;G.s=wrap(G.s+move*.55*dt);
+    const move=Math.abs(ix)>.15?ix:0;G.s=clamp(G.s+move*.55*dt,HW+.06,LOOP-HW-.06);
     // hand over hand: the hand furthest behind lifts and reaches past
     if(!hands.some(h=>h.moving)){
-      const off=hands.map((h,i)=>{let d=h.s-G.s-(i?HW:-HW);return d-Math.round(d/LOOP)*LOOP});
+      const off=hands.map((h,i)=>{let d=h.s-G.s-(i?HW:-HW);return d});
       const i=Math.abs(off[0])>Math.abs(off[1])?0:1;
-      if(Math.abs(off[i])>(move?.07:.02)){const h=hands[i];h.moving=true;h.from=h.s;h.to=G.s+(i?HW:-HW)+Math.sign(move)*.11}}
-    for(const h of hands)if(h.moving){h.lift=Math.min(1,h.lift+dt*4.6);let d=h.to-h.from;d-=Math.round(d/LOOP)*LOOP;h.s=h.from+d*ease(h.lift);if(h.lift>=1){h.moving=false;h.lift=0}}
+      if(Math.abs(off[i])>(move?.07:.02)){const h=hands[i];h.moving=true;h.from=h.s;h.to=clamp(G.s+(i?HW:-HW)+Math.sign(move)*.11,.03,LOOP-.03)}}
+    for(const h of hands)if(h.moving){h.lift=Math.min(1,h.lift+dt*4.6);let d=h.to-h.from;h.s=h.from+d*ease(h.lift);if(h.lift>=1){h.moving=false;h.lift=0}}
     G.swayV+=(-G.sway*14-G.swayV*1.8-move*1.6)*dt;G.sway+=G.swayV*dt;
     hangPose(target,G.s,hands[0],hands[1],G.sway*.3,time);mix(pose,pose,target,Math.min(1,dt*16));
     for(const i of[0,1])pose.h[i].copy(target.h[i]);
-    const up=railFor(G.s);ui('Hanging! Left and right to shimmy all the way around.'+(up?' Climb to pull up.':''),up?'Climb':'','Let go');
+    const up=railFor(G.s);ui('A / D: shimmy.'+(up?' Space: pull up.':'')+' Q: let go.');
     if(drop)letGo();else if((act||iy>.7)&&up)pullUp();
   }else if(G.state==='anim'){
     const a=G.anim,[to,dur,arc=0]=a.keys[a.i];a.t+=dt/dur;const t=Math.min(1,a.t);
     mix(pose,a.from,to,ease(t));const lift=Math.sin(t*Math.PI)*arc;pose.hip.y+=lift;pose.chest.y+=lift;for(const i of[0,1])pose.f[i].y+=lift;
     ui('','','');if(t>=1){copyPose(a.from,to);a.t=0;if(++a.i>=a.keys.length){G.anim=null;a.done()}}
+  }else if(G.state==='land'){
+    G.fall+=dt;const fw=V(Math.sin(pose.yaw),0,Math.cos(pose.yaw)),rt=V(-fw.z,0,fw.x),y=GROUND+.13;
+    // sprawl flat on the ground, then restart
+    target.yaw=pose.yaw;target.hip.set(pose.hip.x,y,clamp(pose.hip.z,.2,5));target.chest.copy(target.hip).addScaledVector(fw,.43);
+    for(const i of[0,1]){const s=i?1:-1;target.h[i].copy(target.chest).addScaledVector(rt,s*.55).addScaledVector(fw,.2);target.f[i].copy(target.hip).addScaledVector(rt,s*.28).addScaledVector(fw,-.75)}
+    mix(pose,pose,target,Math.min(1,dt*14));ui('You fell. Space: restart.');
+    $('fade').style.opacity=clamp((G.fall-1.6)/.8,0,1);
+    if(G.fall>2.6||(act&&G.fall>.4)){$('fade').style.opacity=0;reset()}
   }else if(G.state==='fall'){
     G.fall+=dt;G.vel.y=Math.max(-14,G.vel.y-7*dt);G.vel.x*=1-dt*.6;G.vel.z*=1-dt*.6;
     const d=G.vel.clone().multiplyScalar(dt);for(const p of[target.hip,target.chest,...target.h,...target.f])p.add(d);
@@ -213,25 +262,26 @@ function update(dt){
     for(const i of[0,1]){const s=i?1:-1,w=time*11+i*2.5;
       pose.h[i].lerp(pose.chest.clone().addScaledVector(rt,s*(.45+Math.sin(w)*.1)).add(V(Math.sin(w*1.3)*.15,.15+Math.cos(w)*.3,Math.cos(w*1.1)*.15)),k);
       pose.f[i].lerp(pose.hip.clone().addScaledVector(rt,s*.2).add(V(Math.sin(w*.8)*.2,-.6+Math.sin(w)*.15,Math.cos(w)*.25)),k)}
-    ui('Falling into the void… tap Restart to skip.','Restart','');
-    $('fade').style.opacity=clamp((G.fall-4.2)/1.2,0,1);
-    if(G.fall>6||(act&&G.fall>.5)){$('fade').style.opacity=0;reset()}
+    ui('Falling!');
+    if(Math.min(pose.hip.y,pose.chest.y,pose.f[0].y,pose.f[1].y)<GROUND+.12){G.state='land';G.fall=0}
   }
   // camera
   const focus=pose.hip.clone().lerp(pose.chest,.5);
-  if(G.state==='hang'||G.state==='perch'){if(dragged<=0){const n=G.state==='hang'?normalAt(G.s):G.rail.n;camYaw=turn(camYaw,Math.atan2(n.x,n.z)+.3,Math.min(1,dt*2.5));camPitch=lerp(camPitch,.12,Math.min(1,dt*1.5))}}
+  if(G.state==='hang'||G.state==='perch'){if(dragged<=0){const n=G.state==='hang'?normalAt(G.s):G.rail.n;camYaw=turn(camYaw,clamp(Math.atan2(n.x,n.z)*.75+.2,-1.2,1.2),Math.min(1,dt*2.5));camPitch=lerp(camPitch,.12,Math.min(1,dt*1.5))}}
   else if(G.state==='walk'&&dragged<=0){camYaw=turn(camYaw,.35,Math.min(1,dt*1.2));camPitch=lerp(camPitch,.34,Math.min(1,dt))}
-  const falling=G.state==='fall';
+  const falling=G.state==='fall'||G.state==='land';
   camLook.lerp(focus,Math.min(1,dt*(falling?14:6)));
   const d=camDist*(cam.aspect<.8?1.25:1);
   const want=V(Math.sin(camYaw)*Math.cos(camPitch),Math.sin(falling?.85:camPitch),Math.cos(camYaw)*Math.cos(camPitch)).multiplyScalar(d).add(camLook);
-  camPos.lerp(want,Math.min(1,dt*(falling?5:8)));cam.position.copy(camPos);cam.lookAt(camLook);
+  want.z=Math.max(want.z,-.55);camPos.lerp(want,Math.min(1,dt*(falling?5:8)));cam.position.copy(camPos);cam.lookAt(camLook);
   // motes wrap around the climber so the void never ends
   motes.position.set(0,0,0);for(let i=0;i<N;i++){const y=mg.attributes.position.getY(i);if(y>focus.y+8)mg.attributes.position.setY(i,y-16);else if(y<focus.y-8)mg.attributes.position.setY(i,y+16)}mg.attributes.position.needsUpdate=true;
   draw(pose);
 }
 
-new GLTFLoader().load('balcony.glb',g=>{
+const load=name=>new GLTFLoader().loadAsync(name+'.glb');
+Promise.all([load('balcony'),load('player_boy')]).then(([g,boy])=>{
+  buildClimber(boy.scene);
   g.scene.traverse(o=>{if(!o.isMesh)return;const m=o.material,glow=m.emissive&&(m.emissive.r+m.emissive.g)>.1;if(glow)m.emissiveIntensity=Math.min(m.emissiveIntensity,/glow/.test(m.name)?.75:3);
     m.side=THREE.DoubleSide;o.castShadow=!glow;o.receiveShadow=!glow});
   scene.add(g.scene);
@@ -240,5 +290,5 @@ new GLTFLoader().load('balcony.glb',g=>{
   window.claude?.hot?.snapshot(()=>G.state==='hang'?{hang:G.s}:{});
   window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
   window.game={G,step:n=>{for(let i=0;i<n;i++)update(1/60);R.render(scene,cam)},press:k=>{if(k==='act')wantAct=true;else wantDrop=true},keys};
-},undefined,()=>{hint.textContent='The balcony could not load. Reload to try again.'});
+}).catch(e=>{hint.textContent='The game could not load: '+e.message});
 </script></body></html>

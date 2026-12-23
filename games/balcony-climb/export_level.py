@@ -232,15 +232,7 @@ for x0, x1 in ((-1.68, 0), (0, 1.68)):
     for q in pts[1:-1]:
         cone(q + Vector((0, 0, -.025)), .014, .014, .03, black, 10); ball(q + Vector((0, 0, -.06)), .028, bulb, (1, 1, 1.25), 2)
 
-# ---------- game export: add a ledge and brickwork behind the wall so the loop is complete ----------
-box((3.62, .14, .07), (0, 1.1, -.02), stone, bevel=.02)
-box((3.5, .1, .28), (0, 1.06, -.16), stone, bevel=.02)
-for row in range(25):
-    z = .06 + row * .092; x = -1.75 + (.12 if row % 2 else 0)
-    while x < 1.7:
-        x1 = min(x + .232, 1.75)
-        box((x1 - x - .014, .03, .08), ((x + x1) / 2, 1.068, z), random.choice(brick), bevel=.008)
-        x += .232
+# ---------- game export ----------
 for o in list(col.objects):
     if o.type == "CURVE": o.data.bevel_resolution = 1; o.data.resolution_u = 4
 for m in bpy.data.materials:
