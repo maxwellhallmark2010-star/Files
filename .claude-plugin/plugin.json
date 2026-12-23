@@ -1,0 +1,6 @@
+{
+  "name": "files-custom-plugin",
+  "version": "0.1.0",
+  "description": "Custom Claude Code plugin for the Files repository. Add skills under skills/.",
+  "author": { "name": "maxwellhallmark2010-star" }
+}
