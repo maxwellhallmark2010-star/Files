@@ -78,8 +78,37 @@ scene.render.resolution_x, scene.render.resolution_y = 1400, 1100
 import os
 here = os.path.dirname(os.path.abspath(__file__))
 scene.render.filepath = os.path.join(here, "crate.png"); bpy.ops.render.render(write_still=True)
-# GLB: flat colour per plank (procedural grain does not export)
-for m in bpy.data.materials:
-    for l in list(m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].links): m.node_tree.links.remove(l)
-for o in scene.collection.objects: o.select_set(o in model)
-bpy.ops.export_scene.gltf(filepath=os.path.join(here, "crate.glb"), export_format="GLB", use_selection=True, export_apply=True)
+# GLB: bake the wood grain into vertex colours so the model matches the render
+import bmesh
+bpy.data.objects.remove(floor)
+dg = bpy.context.evaluated_depsgraph_get(); baked = []
+for o in model:
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
+    if me.materials[0].name.startswith("wood"):
+        bm = bmesh.new(); bm.from_mesh(me)
+        for _ in range(8):                        # fine enough to carry the grain
+            long = [e for e in bm.edges if e.calc_length() > .022]
+            if not long: break
+            bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=True)
+        bm.to_mesh(me); bm.free()
+    n = bpy.data.objects.new(o.name + "_x", me); n.matrix_world = o.matrix_world; scene.collection.objects.link(n); baked.append(n)
+    me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+for o in model: bpy.data.objects.remove(o)
+finals = {}
+for m in list(bpy.data.materials):
+    nt = m.node_tree; b = nt.nodes["Principled BSDF"]; inp = b.inputs["Base Color"]
+    em = nt.nodes.new("ShaderNodeEmission")
+    if inp.links: nt.links.new(inp.links[0].from_socket, em.inputs["Color"])
+    else: em.inputs["Color"].default_value = inp.default_value
+    nt.links.new(em.outputs[0], nt.nodes["Material Output"].inputs["Surface"])
+    f = bpy.data.materials.new(m.name + "_baked"); f.use_nodes = True
+    fb = f.node_tree.nodes["Principled BSDF"]
+    for k in ("Metallic", "Roughness"): fb.inputs[k].default_value = b.inputs[k].default_value
+    at = f.node_tree.nodes.new("ShaderNodeVertexColor"); at.layer_name = "Col"
+    f.node_tree.links.new(at.outputs["Color"], fb.inputs["Base Color"])
+    finals[m.name] = f
+for o in scene.collection.objects: o.select_set(o in baked)
+bpy.context.view_layer.objects.active = baked[0]; scene.cycles.samples = 4
+bpy.ops.object.bake(type="EMIT", target="VERTEX_COLORS")
+for o in baked: o.data.materials[0] = finals[o.data.materials[0].name]
+bpy.ops.export_scene.gltf(filepath=os.path.join(here, "crate.glb"), export_format="GLB", use_selection=True)
