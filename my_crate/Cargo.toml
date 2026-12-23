@@ -1,0 +1,8 @@
+[package]
+name = "my_crate"
+version = "0.1.0"
+edition = "2021"
+description = "A small utility library crate"
+license = "MIT"
+
+[dependencies]
