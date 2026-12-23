@@ -26,3 +26,8 @@ To add a new primitive or operation, add it to `PRIMITIVES` or `build()` in `scr
 ## Limits
 - Only primitives are built in. Sculpted or organic shapes need extra code using bmesh or a sculpt workflow.
 - Mesh-level editing of an existing `.blend` file is not covered yet. Open `.blend` files with `bpy.ops.wm.open_mainfile` if you add that.
+
+## Preview renders
+To check a model visually, render a PNG headlessly and open it with the Read tool:
+`python3 skills/blender-models/scripts/render_preview.py --glb model.glb --out preview.png`
+It frames the model automatically and uses Cycles on the CPU.
