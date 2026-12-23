@@ -490,10 +490,31 @@ dg.update()
 for o in model:
     me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
     n = bpy.data.objects.new(o.name + "_x", me); col.objects.link(n); baked.append(n)
+# bake the procedural colours and crevice shading into vertex colours, so the GLB matches the renders
+for o in model + [floor]: bpy.data.objects.remove(o)
+finals = {}
+for m_ in list(bpy.data.materials):
+    nt = m_.node_tree; b = nt.nodes["Principled BSDF"]; inp = b.inputs["Base Color"]
+    em = nt.nodes.new("ShaderNodeEmission")
+    if inp.links:
+        src = inp.links[0].from_socket
+        if any(n.type == "AMBIENT_OCCLUSION" for n in nt.nodes):   # vertex-baked AO blotches thin bones
+            src = src.node.inputs[7].links[0].from_socket
+        nt.links.new(src, em.inputs["Color"])
+    else: em.inputs["Color"].default_value = inp.default_value
+    nt.links.new(em.outputs[0], nt.nodes["Material Output"].inputs["Surface"])
+    f = bpy.data.materials.new(m_.name + "_baked"); f.use_nodes = True
+    fb = f.node_tree.nodes["Principled BSDF"]
+    for k in ("Metallic", "Roughness"): fb.inputs[k].default_value = b.inputs[k].default_value
+    at = f.node_tree.nodes.new("ShaderNodeVertexColor"); at.layer_name = "Col"
+    f.node_tree.links.new(at.outputs["Color"], fb.inputs["Base Color"])
+    finals[m_.name] = f
 for o in col.objects: o.select_set(o in baked)
-for m_ in bpy.data.materials:      # procedural colours do not export to GLB: use the flat base colour
-    b = m_.node_tree.nodes.get("Principled BSDF") if m_.use_nodes else None
-    if b:
-        for link in list(b.inputs["Base Color"].links): m_.node_tree.links.remove(link)
+for o in baked:
+    ca = o.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT"); o.data.color_attributes.active_color = ca
+bpy.context.view_layer.objects.active = baked[0]
+scene.cycles.samples = 24
+bpy.ops.object.bake(type="EMIT", target="VERTEX_COLORS")
+for o in baked: o.data.materials[0] = finals[o.data.materials[0].name]
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "skeleton.glb"), export_format="GLB", use_selection=True)
 print("tris", sum(len(p.vertices) - 2 for o in baked for p in o.data.polygons))
