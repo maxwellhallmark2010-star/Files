@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wooden Fence</title>
+<meta name="claude:search" content="An interactive 3D viewer of a procedurally generated wooden picket fence with posts, two rails and pointed pickets on a grass lawn. Drag to orbit and scroll to zoom. Also called a 3D garden fence or paling fence.">
+<style>
+  html, body { margin: 0; height: 100%; background: #9cc6e8; overflow: hidden; }
+  canvas { display: block; }
+  #hint { position: fixed; bottom: 12px; left: 0; right: 0; text-align: center;
+          color: #234; font: 14px system-ui, sans-serif; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="hint">Drag to orbit · scroll to zoom</div>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(4, 2.2, 5);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.7, 0);
+controls.enableDamping = true;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x556644, 1.0));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(4, 7, 3);
+sun.castShadow = true;
+scene.add(sun);
+
+const grass = new THREE.Mesh(
+  new THREE.PlaneGeometry(30, 30),
+  new THREE.MeshStandardMaterial({ color: 0x5e9a3c, roughness: 1 })
+);
+grass.rotation.x = -Math.PI / 2;
+grass.receiveShadow = true;
+scene.add(grass);
+
+const wood = new THREE.MeshStandardMaterial({ color: 0xb98a55, roughness: 0.85 });
+const postMat = new THREE.MeshStandardMaterial({ color: 0x8a5a30, roughness: 0.9 });
+
+function bar(w, h, d, mat, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+  return m;
+}
+
+// Fence layout
+const SECTIONS = 4, SPAN = 1.0, PICKET_W = 0.09, PICKET_GAP = 0.05;
+const POST_H = 1.4, RAIL_H = 0.14, RAIL_Y = [0.35, 1.0];
+const totalW = SECTIONS * SPAN;
+
+// Posts
+for (let i = 0; i <= SECTIONS; i++) {
+  bar(0.12, POST_H, 0.12, postMat, -totalW / 2 + i * SPAN, POST_H / 2, 0);
+}
+
+// Rails (two horizontal boards)
+for (const y of RAIL_Y) {
+  bar(totalW, RAIL_H, 0.05, wood, 0, y, -0.02);
+}
+
+// Pickets with pointed tops
+const pointGeo = new THREE.ConeGeometry(PICKET_W / 2, 0.14, 4);
+pointGeo.rotateY(Math.PI / 4);
+const pickets = [];
+const step = PICKET_W + PICKET_GAP;
+const count = Math.floor(totalW / step);
+const startX = -totalW / 2 + (totalW - (count * step - PICKET_GAP)) / 2 + PICKET_W / 2;
+for (let i = 0; i < count; i++) {
+  const x = startX + i * step;
+  const h = POST_H - 0.25; // board height before the point
+  const board = bar(PICKET_W, h, 0.03, wood, x, h / 2 + 0.05, 0.05);
+  const tip = new THREE.Mesh(pointGeo, wood);
+  tip.position.set(x, h + 0.05 + 0.07, 0.05);
+  tip.castShadow = true;
+  scene.add(tip);
+  pickets.push(board);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
