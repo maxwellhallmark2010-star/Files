@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Wooden Crate 3D</title>
+<meta name="claude:search" content="An interactive 3D wooden shipping crate with plank texture, nailed frame and diagonal braces. Drag to rotate, pinch or scroll to zoom, and open the lid to reveal a glowing gem. Works on phones and desktop.">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#2b2622;font-family:system-ui,sans-serif;touch-action:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  .bar{position:fixed;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center}
+  button{padding:12px 22px;font:600 15px system-ui;border:0;border-radius:24px;background:#d9892b;color:#fff}
+  .hint{position:fixed;top:12px;width:100%;text-align:center;color:#d8c9b5;font-size:13px;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div class="hint">Drag to rotate · pinch or scroll to zoom</div>
+<div class="bar"><button id="open">Open lid</button><button id="spin">Spin on/off</button></div>
+<script>/*__THREE__*/</script>
+<script>/*__GAME__*/</script>
+</body>
+</html>
