@@ -99,11 +99,6 @@ const lid = new T.Group(); lid.position.set(0, 0, H); hinge.add(lid);
 panel(lid, 'y', 1, 0, .02, 0);
 lid.children[0].rotation.set(-Math.PI / 2, 0, 0);
 
-// inside: dark floor so an open lid reads as a hollow crate, plus a treasure glow
-const glow = new T.PointLight(0xffc45a, 0, 5); glow.position.set(0, -.2, 0); crate.add(glow);
-const gem = part(new T.OctahedronGeometry(.35), new T.MeshStandardMaterial({ color: 0xffd34a, emissive: 0xff9d1a, emissiveIntensity: .8, metalness: .6, roughness: .25 }), 0, -.3, 0);
-gem.castShadow = false;
-
 crate.position.y = H;
 const floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.ShadowMaterial({ opacity: .45 }));
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
@@ -134,10 +129,11 @@ $('open').onclick = () => { openGoal = 1 - openGoal; $('open').textContent = ope
 $('spin').onclick = () => { spin = !spin; };
 
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  const w = v.clientWidth || innerWidth, h = v.clientHeight || innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize); resize();
+new ResizeObserver(resize).observe(v); resize();
 
 let last = performance.now();
 (function frame(now) {
@@ -146,8 +142,6 @@ let last = performance.now();
   if (spin) yaw += dt * .35;
   openT += (openGoal - openT) * Math.min(1, dt * 4);
   hinge.rotation.x = -openT * 1.9;                           // swings up and back
-  glow.intensity = openT * 2.2;
-  gem.rotation.y = now * .002; gem.position.y = -.3 + Math.sin(now * .003) * .04 + openT * 1.25;
   camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, H + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist);
   camera.lookAt(0, H, 0);
   renderer.render(scene, camera);
