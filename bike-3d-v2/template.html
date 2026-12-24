@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Road Bicycle 3D</title>
+<meta name="claude:search" content="An interactive 3D classic road bicycle with tan-wall tires, linked chain, drop handlebars, leather saddle and water bottle. Drag to rotate, pinch to zoom, pick a frame colour and press Ride to pedal. Works on phones and desktop.">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif;touch-action:none;background:radial-gradient(120% 90% at 50% 35%,#f2efe8,#b9b5ad) fixed}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .bar{position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center}
+  button{padding:11px 22px;font:600 15px system-ui;border:0;border-radius:24px;background:#26282c;color:#fff}
+  button[data-paint]{width:30px;height:30px;padding:0;border:3px solid #fff;box-shadow:0 1px 4px #0005}
+  .hint{position:fixed;top:12px;width:100%;text-align:center;color:#55524c;font-size:13px;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div class="hint">Drag to rotate · pinch or scroll to zoom</div>
+<div class="bar">
+  <button id="ride">Ride</button><button id="spin">Spin on/off</button>
+  <button data-paint="#0f7c78" style="background:#0f7c78" aria-label="Teal frame"></button>
+  <button data-paint="#c4231c" style="background:#c4231c" aria-label="Red frame"></button>
+  <button data-paint="#1f4fbf" style="background:#1f4fbf" aria-label="Blue frame"></button>
+  <button data-paint="#e3a51a" style="background:#e3a51a" aria-label="Yellow frame"></button>
+</div>
+<script>/*__THREE__*/</script>
+<script>/*__GAME__*/</script>
+</body>
+</html>
