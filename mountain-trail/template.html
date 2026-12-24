@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Spiral Peak</title>
+<meta name="claude:search" content="A first-person 3D exploration game on a forested mountain with a spiral road, moving cars, mountain bike trails and landmarks to discover. Walk or ride with touch controls on a phone, or keyboard and mouse.">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#8fc3ea;font-family:system-ui,-apple-system,sans-serif;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none}
+  canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .pill{position:fixed;background:rgba(12,28,22,.62);border-radius:10px;padding:8px 12px;font-size:13px;pointer-events:none}
+  #info{top:calc(10px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));line-height:1.5}
+  #toast{left:50%;top:22%;transform:translateX(-50%);font-size:17px;font-weight:700;text-align:center;opacity:0;transition:opacity .4s;white-space:nowrap}
+  #map{position:fixed;top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:min(34vmin,190px);height:min(34vmin,190px);border-radius:50%;background:rgba(12,28,22,.62);border:2px solid rgba(255,255,255,.4)}
+  #map.big{width:88vmin;height:88vmin;top:6vmin;right:calc(50% - 44vmin);z-index:5}
+  .btn{position:fixed;display:none;width:68px;height:68px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(12,28,22,.55);color:#fff;font:700 13px system-ui;touch-action:none}
+  .btn.on{background:#e8821e}
+  body.touch .btn{display:block}
+  #bJump{right:calc(20px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom))}
+  #bBike{right:calc(100px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom))}
+  #bRun{right:calc(20px + env(safe-area-inset-right));bottom:calc(106px + env(safe-area-inset-bottom))}
+  #bRoad{right:calc(100px + env(safe-area-inset-right));bottom:calc(106px + env(safe-area-inset-bottom))}
+  #stick,#nub{position:fixed;border-radius:50%;pointer-events:none;display:none}
+  #stick{width:120px;height:120px;border:2px solid rgba(255,255,255,.5);background:rgba(255,255,255,.1)}
+  #nub{width:52px;height:52px;background:rgba(255,255,255,.65)}
+  #menu{position:fixed;inset:0;z-index:10;display:flex;background:rgba(8,22,30,.72);padding:16px;overflow:auto}
+  #menu>div{margin:auto;max-width:440px;text-align:center;line-height:1.55}
+  h1{margin:0;font-size:40px;color:#ffe2a8}
+  #menu p{margin:8px 0;font-size:15px}
+  #go{margin-top:12px;padding:14px 46px;font:700 18px system-ui;border:0;border-radius:30px;background:#e8821e;color:#fff}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="info" class="pill"></div>
+<div id="toast" class="pill"></div>
+<canvas id="map" width="400" height="400"></canvas>
+<div id="stick"></div><div id="nub"></div>
+<button class="btn" id="bJump">JUMP</button><button class="btn" id="bBike">BIKE</button>
+<button class="btn" id="bRun">RUN</button><button class="btn" id="bRoad">TO<br>ROAD</button>
+<div id="menu"><div>
+  <h1>Spiral Peak</h1>
+  <p>Explore the mountain. Follow the road to the summit, or take the orange-flagged bike trails as shortcuts. Find all 8 landmarks.</p>
+  <p><b>Phone:</b> left thumb moves, right thumb looks. Tap the map to enlarge it.</p>
+  <p><b>Keyboard:</b> WASD move · mouse look · Shift run · Space jump · B bike · R to road · M map</p>
+  <button id="go">Start exploring</button>
+</div></div>
+<script>/*__THREE__*/</script>
+<script>/*__GAME__*/</script>
+</body>
+</html>
