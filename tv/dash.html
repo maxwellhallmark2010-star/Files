@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fox Dash</title>
+<style>
+body{margin:0;padding:2vw;background:#101522;color:#fff;font:20px Arial,sans-serif;text-align:center;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+canvas{width:100%;max-width:1200px;border-radius:10px;touch-action:none}
+button{font:inherit;padding:12px 30px;margin:6px;border:3px solid transparent;border-radius:10px;background:#26314d;color:#fff}
+button:focus{border-color:#ffd54a;outline:none}
+a{color:#ffd54a}
+</style>
+</head>
+<body>
+<h1>Fox Dash</h1>
+<canvas id="c" width="600" height="200"></canvas>
+<div>
+  <button id="jump">Jump</button>
+  <button id="duck">Duck</button>
+</div>
+<p>Space or Up to jump, Down to duck. <a href="index.html">Back to My TV</a></p>
+<script>
+var c = document.getElementById('c'), g = c.getContext('2d');
+var GROUND = 170, state = 'ready', best = 0, fox, things, speed, dist, gap, last, held, ducking;
+try { best = +localStorage.getItem('foxBest') || 0; } catch (e) {}
+
+function reset() {
+  fox = {y: 0, v: 0};          /* y is height above the ground */
+  things = [];
+  speed = 360; dist = 0; gap = 300; held = false; ducking = false;
+}
+
+function press() {
+  if (state === 'over' && Date.now() - last < 600) return;   /* avoid instant restart */
+  if (state !== 'run') { reset(); state = 'run'; }
+  held = true;
+  if (fox.y === 0 && !ducking) fox.v = 620;
+}
+function release() { held = false; }
+
+function box() {
+  var low = ducking && fox.y === 0;
+  return {x: 44, y: GROUND - fox.y - (low ? 20 : 38), w: low ? 40 : 28, h: low ? 20 : 38};
+}
+
+function spawn() {
+  var score = dist / 40;
+  if (score > 300 && Math.random() < 0.25) {
+    /* owls fly at three heights: jump, duck, or run under */
+    var up = [12, 28, 60][Math.floor(Math.random() * 3)];
+    things.push({owl: true, x: 620, y: GROUND - up - 18, w: 30, h: 18});
+  } else {
+    var n = 1 + Math.floor(Math.random() * (speed > 450 ? 3 : 2));
+    var h = 24 + Math.floor(Math.random() * 18);
+    things.push({x: 620, y: GROUND - h, w: 18 * n, h: h, n: n});
+  }
+  gap = speed * (0.75 + Math.random() * 0.7);
+}
+
+function update(dt) {
+  speed = Math.min(780, speed + 6 * dt);
+  dist += speed * dt;
+  /* releasing jump early gives a shorter hop; ducking in the air drops fast */
+  var gravity = ducking ? 5000 : (held && fox.v > 0 ? 1700 : 2900);
+  fox.v -= gravity * dt;
+  fox.y = Math.max(0, fox.y + fox.v * dt);
+  if (fox.y === 0 && fox.v < 0) fox.v = 0;
+
+  gap -= speed * dt;
+  if (gap <= 0) spawn();
+
+  var f = box();
+  things.forEach(function (t) {
+    t.x -= speed * (t.owl ? 1.1 : 1) * dt;
+    if (f.x < t.x + t.w - 4 && f.x + f.w > t.x + 4 && f.y < t.y + t.h - 3 && f.y + f.h > t.y + 4) {
+      state = 'over';
+      last = Date.now();
+      best = Math.max(best, Math.floor(dist / 40));
+      try { localStorage.setItem('foxBest', best); } catch (e) {}
+    }
+  });
+  things = things.filter(function (t) { return t.x + t.w > 0; });
+}
+
+function rect(color, x, y, w, h) { g.fillStyle = color; g.fillRect(x, y, w, h); }
+function tri(color, ax, ay, bx, by, cx, cy) {
+  g.fillStyle = color;
+  g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(cx, cy); g.fill();
+}
+
+function drawFox() {
+  var f = box(), low = f.h === 20, x = f.x, y = f.y;
+  var step = state === 'run' && fox.y === 0 ? Math.floor(dist / 30) % 2 : 0;
+  var orange = '#e8772e';
+  tri(orange, x - 18, y + f.h - 22, x + 6, y + f.h - 14, x + 4, y + f.h - 4);   /* tail */
+  tri('#fff', x - 18, y + f.h - 22, x - 8, y + f.h - 17, x - 9, y + f.h - 12);
+  rect(orange, x, y + f.h - 18, low ? 28 : 20, 12);                             /* body */
+  var hx = low ? x + 24 : x + 10, hy = low ? y + 2 : y + 8;
+  rect(orange, hx, hy, 16, 14);
+  tri(orange, hx, hy, hx + 3, hy - 9, hx + 8, hy);
+  tri(orange, hx + 8, hy, hx + 13, hy - 9, hx + 16, hy);
+  rect('#fff', hx + 10, hy + 9, 8, 5);
+  rect('#222', hx + 9, hy + 3, 3, 3);
+  rect('#5a3220', x + 2 + step * 4, y + f.h - 6, 5, 6);                         /* legs */
+  rect('#5a3220', x + 17 - step * 4, y + f.h - 6, 5, 6);
+}
+
+function draw() {
+  var score = Math.floor(dist / 40), night = Math.floor(score / 700) % 2 === 1;
+  var ink = night ? '#eee' : '#333';
+  rect(night ? '#1d2340' : '#f4f1ea', 0, 0, 600, 200);
+  rect(ink, 0, GROUND, 600, 2);
+  for (var i = 0; i < 12; i++) rect(ink, 600 - (dist + i * 57) % 620, GROUND + 7 + i % 3 * 6, 6, 2);
+
+  things.forEach(function (t) {
+    if (t.owl) {
+      var flap = Math.floor(dist / 60) % 2 ? -9 : 9;
+      rect('#8a6a4a', t.x + 6, t.y + 2, 18, 15);
+      tri('#6d5238', t.x + 8, t.y + 8, t.x + 30, t.y + 8 + flap, t.x + 22, t.y + 12);
+      rect('#ffd54a', t.x + 8, t.y + 5, 5, 5);
+      rect('#ffd54a', t.x + 16, t.y + 5, 5, 5);
+    } else {
+      for (var i = 0; i < t.n; i++) {
+        var x = t.x + i * 18;
+        tri('#7d8694', x, GROUND, x + 8, t.y + i % 2 * 6, x + 18, GROUND);
+      }
+    }
+  });
+  drawFox();
+
+  g.fillStyle = ink;
+  g.font = '16px monospace';
+  g.textAlign = 'right';
+  g.fillText('BEST ' + best + '   ' + score, 588, 22);
+  g.textAlign = 'center';
+  if (state === 'ready') g.fillText('Press Jump to start', 300, 80);
+  if (state === 'over') g.fillText('GAME OVER - Jump to retry', 300, 80);
+}
+
+var prev = 0;
+function frame(now) {
+  var dt = Math.min(0.033, (now - prev) / 1000 || 0);
+  prev = now;
+  if (state === 'run') update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function isJump(k) { return k === 32 || k === 38 || k === 13; }
+document.addEventListener('keydown', function (e) {
+  if (isJump(e.keyCode)) { e.preventDefault(); if (!e.repeat) press(); }
+  if (e.keyCode === 40) { e.preventDefault(); ducking = true; }
+});
+document.addEventListener('keyup', function (e) {
+  if (isJump(e.keyCode)) { e.preventDefault(); release(); }
+  if (e.keyCode === 40) ducking = false;
+});
+
+function hold(el, down, up) {
+  el.addEventListener('mousedown', down);
+  el.addEventListener('mouseup', up);
+  el.addEventListener('mouseleave', up);
+  el.addEventListener('touchstart', function (e) { e.preventDefault(); down(); });
+  el.addEventListener('touchend', function (e) { e.preventDefault(); up(); });
+}
+hold(c, press, release);
+hold(document.getElementById('jump'), press, release);
+hold(document.getElementById('duck'), function () { ducking = true; }, function () { ducking = false; });
+
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
