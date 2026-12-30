@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My TV</title>
+<style>
+body{margin:0;padding:3vw;background:#101522;color:#fff;font:22px Arial,sans-serif}
+h1{margin:0 0 20px}
+button,input{font:inherit;padding:14px 22px;margin:4px;border:3px solid transparent;border-radius:10px;background:#26314d;color:#fff}
+button:focus,input:focus{border-color:#ffd54a;outline:none}
+section{display:none;margin-top:20px}
+section.on{display:block}
+video,canvas{display:block;max-width:100%;background:#000;margin-top:10px}
+video{width:900px;max-height:60vh}
+</style>
+</head>
+<body>
+<h1>My TV</h1>
+<nav>
+  <button onclick="show('videos')">Videos</button>
+  <button onclick="show('game')">Snake</button>
+  <button onclick="show('search')">Search</button>
+</nav>
+
+<section id="videos" class="on">
+  <div id="list">Looking for videos...</div>
+  <video id="player" controls></video>
+</section>
+
+<section id="game">
+  <div>Score: <span id="score">0</span></div>
+  <canvas id="board" width="400" height="400"></canvas>
+  <button onclick="start()">Start</button>
+  <button onclick="turn(-1,0)">Left</button>
+  <button onclick="turn(0,-1)">Up</button>
+  <button onclick="turn(0,1)">Down</button>
+  <button onclick="turn(1,0)">Right</button>
+</section>
+
+<section id="search">
+  <form onsubmit="return search('https://duckduckgo.com/?q=')">
+    <input id="q" placeholder="Search for...">
+    <button>Web</button>
+    <button type="button" onclick="search('https://www.youtube.com/results?search_query=')">YouTube</button>
+  </form>
+</section>
+
+<script>
+function $(id) { return document.getElementById(id); }
+
+function show(id) {
+  var all = document.querySelectorAll('section');
+  for (var i = 0; i < all.length; i++) all[i].className = all[i].id === id ? 'on' : '';
+  if (id !== 'videos') $('player').pause();
+  if (id !== 'game') clearInterval(timer);
+}
+
+function search(base) {
+  var q = $('q').value.trim();
+  if (q) location.href = base + encodeURIComponent(q);
+  return false;
+}
+
+/* Videos: read the server's folder listing of videos/ */
+var xhr = new XMLHttpRequest();
+xhr.open('GET', 'videos/');
+xhr.onload = function () {
+  var links = new DOMParser().parseFromString(xhr.responseText, 'text/html').querySelectorAll('a');
+  var list = $('list');
+  list.textContent = '';
+  Array.prototype.forEach.call(links, function (a) {
+    var href = a.getAttribute('href');
+    if (!/\.(mp4|m4v|webm|mov)$/i.test(href)) return;
+    var b = document.createElement('button');
+    b.textContent = a.textContent;
+    b.onclick = function () { $('player').src = 'videos/' + href; $('player').play(); };
+    list.appendChild(b);
+  });
+  if (!list.firstChild) list.textContent = 'No videos yet. Copy some into the videos folder, then reload.';
+};
+xhr.onerror = function () { $('list').textContent = 'Start the server to see your videos.'; };
+xhr.send();
+
+/* Snake */
+var ctx = $('board').getContext('2d'), snake, dir, next, food, timer;
+
+function start() {
+  clearInterval(timer);
+  snake = [{x: 10, y: 10}];
+  dir = next = {x: 1, y: 0};
+  $('score').textContent = 0;
+  placeFood();
+  draw();
+  timer = setInterval(step, 160);
+}
+
+function hits(p) {
+  return snake.some(function (s) { return s.x === p.x && s.y === p.y; });
+}
+
+function placeFood() {
+  do {
+    food = {x: Math.floor(Math.random() * 20), y: Math.floor(Math.random() * 20)};
+  } while (hits(food));
+}
+
+function turn(x, y) {
+  if (dir && (x !== -dir.x || y !== -dir.y)) next = {x: x, y: y};
+}
+
+function step() {
+  dir = next;
+  var head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+  if (head.x < 0 || head.y < 0 || head.x > 19 || head.y > 19 || hits(head)) {
+    clearInterval(timer);
+    $('score').textContent += ' - game over';
+    return;
+  }
+  snake.unshift(head);
+  if (head.x === food.x && head.y === food.y) {
+    $('score').textContent = snake.length - 1;
+    placeFood();
+  } else {
+    snake.pop();
+  }
+  draw();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, 400, 400);
+  ctx.fillStyle = '#ff5a5a';
+  ctx.fillRect(food.x * 20, food.y * 20, 18, 18);
+  ctx.fillStyle = '#5ae08a';
+  snake.forEach(function (s) { ctx.fillRect(s.x * 20, s.y * 20, 18, 18); });
+}
+
+document.addEventListener('keydown', function (e) {
+  var d = {37: [-1, 0], 38: [0, -1], 39: [1, 0], 40: [0, 1]}[e.keyCode];
+  if (d && $('game').className === 'on') { e.preventDefault(); turn(d[0], d[1]); }
+});
+</script>
+</body>
+</html>
